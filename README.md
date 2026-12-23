@@ -1,0 +1,523 @@
+# @elements/community-issues
+
+An issue tracker for an app: bug reports, requests and customer support. A
+person, another system or an agent submits an issue. The issue's page shows
+where the issue stands as four steps, and a timeline of every comment and
+every change with who made it and when. The package has five pages, three
+JSON routes and the functions an app calls from its own code.
+
+The package has no users table. The app passes a `user` hook that returns
+a name for a user id, and an `authorize` hook that decides who may do what.
+
+## Tables
+
+Schema `communityIssues`. A column that ends in `UserId` is the id of a row
+in the app's users table. It is a plain `uuid` with no foreign key, because
+the users belong to the app.
+
+| Table | Columns | Keys and references |
+|---|---|---|
+| `issues` | `id`, `createdAt`, `updatedAt`, `number`, `title`, `body`, `status`, `closeReason`, `closedAt`, `closedByUserId`, `visibility`, `source`, `submitterUserId`, `submitterName`, `submitterEmail`, `assigneeUserId`, `clientKey`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `lastActivityAt`, `search` | Primary key `id`. `number` is an identity column and is unique. `clientKey` is unique where it is not null. A check requires `submitterUserId` or `submitterEmail`. A check holds that `closedAt` and `closeReason` are set exactly when `status` is `closed`. |
+| `comments` | `id`, `createdAt`, `updatedAt`, `issueId`, `authorUserId`, `authorName`, `authorEmail`, `body`, `source`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason` | `issueId` references `issues` with `on delete cascade`. A check requires `authorUserId` or `authorEmail`. |
+| `events` | `id`, `createdAt`, `issueId`, `kind`, `actorUserId`, `fromStatus`, `toStatus`, `closeReason`, `labelId`, `assigneeUserId`, `mentionTitle`, `mentionUrl` | `issueId` references `issues` and `labelId` references `labels`, both with `on delete cascade`. Checks hold that each kind fills its own columns and leaves the others null. One `mentionedIn` event for each `(issueId, mentionUrl)`. |
+| `labels` | `id`, `createdAt`, `updatedAt`, `name`, `color`, `description` | `lower(name)` is unique. |
+| `issueLabels` | `issueId`, `labelId`, `createdAt` | Primary key `(issueId, labelId)`. Both reference their table with `on delete cascade`. |
+
+`body` is Markdown, stored as typed. It is rendered when a page shows it
+and is never stored as HTML.
+
+Two columns hold a value the database works out. `search` is a generated
+`tsvector` of the title and the body, with a GIN index, and `listIssues`
+searches it with `websearch_to_tsquery`. `lastActivityAt` is stored because
+the lists sort by it: the function that adds a comment or an event sets it
+in the same transaction. No count is stored. The queries that read an issue
+count its comments.
+
+## Enums
+
+Each is a Postgres enum type in the schema and a TypeScript enum exported
+from `.` and `./models`. The TypeScript values are the Postgres labels.
+
+| Postgres type | TypeScript enum | Values |
+|---|---|---|
+| `issueStatus` | `IssueStatus` | `open`, `inProgress`, `waitingOnCustomer`, `resolved`, `closed` |
+| `closeReason` | `CloseReason` | `completed`, `notPlanned`, `duplicate` |
+| `issueVisibility` | `IssueVisibility` | `public`, `private` |
+| `issueSource` | `IssueSource` | `web`, `api`, `email`, `agent` |
+| `labelColor` | `LabelColor` | `neutral`, `info`, `success`, `warning`, `danger`, `accent` |
+| `eventKind` | `EventKind` | `statusChanged`, `labelAdded`, `labelRemoved`, `assigned`, `unassigned`, `mentionedIn` |
+
+A label color is the name of an `@elements/ui` badge variant, so a label
+takes its color from the app's theme.
+
+`IssuesAction` is a TypeScript enum that is passed to the `authorize` hook
+and is not stored.
+
+## Status
+
+An issue is `open` when it is submitted. Staff move it to `inProgress`,
+`waitingOnCustomer`, `resolved` or `closed`. A close takes a reason. The
+lists count `open`, `inProgress` and `waitingOnCustomer` under Open, and
+`resolved` and `closed` under Closed.
+
+Every change of status is a `statusChanged` event with the status before,
+the status after, who changed it and when. The top of the issue page shows
+four steps: Open, In progress, Resolved, Closed. The second step reads
+"Waiting on customer" while the issue waits for the submitter. When the
+submitter comments on an issue that waits on the customer, the issue goes
+back to `open`.
+
+## Private Issues
+
+An issue is `public` or `private`. The `defaultVisibility` option sets the
+visibility of an issue whose submitter did not choose one. A support desk
+that receives order numbers and addresses sets it to `"private"`.
+
+A private issue is read by its submitter and by staff. Staff are the people
+the `authorize` hook allows `IssuesAction.Triage`. For anyone else, every
+page, every `@rpc` function, every JSON route and every exported function
+that takes an issue's number throws the same `NotFoundError` as for a
+number no issue has, the lists and the counts leave the issue out, and
+`referenceFor` returns `null`.
+
+A submitter who is a name and an email address has no user id, so only
+staff read that submitter's private issue.
+
+## configure
+
+Call `configure` in the app's `setup/packages.ts`.
+
+```ts
+configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
+```
+
+| Option | Type | Default | What it sets |
+|---|---|---|---|
+| `path` | `string` | `"/issues"` | The path the app routes the pages under. Every link in a page starts with it. |
+| `apiPath` | `string` | `"/api"` | The path the app mounts the JSON router at. |
+| `siteUrl` | `string` | `""` | The start of the app's address, such as `"https://example.com"`. The tracking URL is `siteUrl + path + "/" + number`. |
+| `pageSize` | `number` | `25` | How many issues a list page shows. |
+| `defaultVisibility` | `IssueVisibility` | `IssueVisibility.Public` | The visibility of an issue whose submitter did not choose one. |
+| `signInPath` | `string` | `""` | Where a visitor who is not signed in is sent to sign in. Empty shows the words with no link. |
+
+| Hook | Type | What it does |
+|---|---|---|
+| `authorize` | `(action: IssuesAction, about: IssuesRequest) => unknown` | Throws to refuse the action. With no hook, every page, `@rpc` function and JSON route throws `ForbiddenError`. |
+| `currentUserId` | `() => string \| null \| Promise<string \| null>` | The id of the current user. Null, or no hook, is nobody signed in. |
+| `user` | `(userId: string) => Person \| null \| Promise<Person \| null>` | The `{ name, avatarUrl?, badge? }` of a user. Null, or no hook, shows "Member". |
+| `assignees` | `() => Assignee[] \| Promise<Assignee[]>` | The `{ id, name }` of each user an issue can be assigned to. With no hook the issue page has no assignee control. |
+| `onOpened` | `(issue: Issue) => unknown` | Called when an issue is submitted. |
+| `onCommented` | `(issue: Issue, comment: Comment) => unknown` | Called when a comment is added. |
+| `onStatusChanged` | `(issue: Issue, from: IssueStatus, byUserId: string \| null) => unknown` | Called when the status changes, with the status the issue had. An app emails the submitter from it. |
+| `onClosed` | `(issue: Issue, byUserId: string \| null) => unknown` | Called when an issue is closed, after `onStatusChanged`. |
+
+A hook may be async, as a function that reads the app's database is. The
+package awaits every hook before it uses the result, so an `authorize` hook
+that rejects stops the call before anything is read or written. Each `on`
+hook is called inside the package's `db.tx()`: the hook's writes commit
+with the package's, and a throw in the hook undoes both.
+
+### What `authorize` Is Told
+
+```ts
+interface IssuesRequest {
+  userId: string | null;   // the current user, from currentUserId
+  source: IssueSource;     // web for a page or its buttons, api for a JSON route
+  issueNumber?: number;    // the issue acted on, when there is one
+  request?: Request;       // the request of a JSON route
+  probe: boolean;          // true when the package only asks, to decide which buttons to show
+}
+```
+
+| Action | Guards |
+|---|---|
+| `Read` | The `issues`, `issue` and `my-issues` pages. `GET /issues/:number`. |
+| `Create` | The `new-issue` page. `createIssue`. `POST /issues`. |
+| `Comment` | `postComment`. `saveComment` and `removeCommentById` on a comment of one's own. `changeStatus` to close or reopen an issue of one's own. `saveIssue` on an issue of one's own. `POST /issues/:number/comments`. |
+| `Triage` | The `labels` page. `changeStatus` to any status on any issue. `saveIssueLabels`, `assignIssue`, `changeVisibility`, `saveIssue`, `removeIssueByNumber`, `restoreIssueByNumber`, `removeCommentById` and `restoreCommentById` on anyone's issue or comment. `saveLabelRow`, `deleteLabelRow`. Reading private and removed issues. |
+
+Rate limits and spam checks are the app's. The package has none. The
+`authorize` hook is where they go: it is called before every action with
+the user, the issue and, for a JSON route, the request, so it can count the
+comments of a user or the submissions of an IP address and throw
+`ForbiddenError` when there are too many. A call with `probe: true` does
+nothing, so a hook that counts skips it.
+
+## Pages
+
+Each page is a folder under `src/pages/`: a `load(req, res)` function and
+a template with one `data` attribute. The app writes the route and the
+`<html>` page around the template.
+
+| Folder | Tag | Data type | Route in the app | Menu label | Icon | What `load` checks and reads |
+|---|---|---|---|---|---|---|
+| `issues` | `<Issues>` | `IssuesData` | `<path>` | Issues | `inbox` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
+| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | | | `Read`. `req.params.number`. Throws `NotFoundError` for an issue the viewer cannot read. |
+| `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | New issue | `plus` | `Create`. With nobody signed in the form asks for a name and an email address. |
+| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | My issues | `user` | `Read`. The current user's issues, private ones too, with status and last update. |
+| `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | Labels | `list` | `Triage`. |
+
+The icon names are `@elements/ui` icon names. Route `<path>/new`,
+`<path>/mine` and `<path>/labels` before `<path>/:number`.
+
+```ts
+// app/pages/issues/issue/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/community-issues/pages/issue";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml
+// app/pages/issues/issue/template.ehtml
+import "./style.css";
+import type { IssueData } from "@elements/community-issues/pages/issue";
+import { Issue } from "@elements/community-issues/pages/issue/template";
+import { SiteLayout } from "#app/shared/templates/site-layout";
+
+<html lang="en" (data: IssueData)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <SiteLayout>
+      <Issue {data} />
+    </SiteLayout>
+  </body>
+</html>
+```
+
+`./templates/*` exports three parts an app can use in a page of its own:
+`body` (`<Body markdown>`, the safe Markdown renderer), `status-steps`
+(`<StatusSteps steps>`, with `statusSteps(status, closeReason)` from
+`./models`) and `issue-list` (`<IssueList rows>`).
+
+## Exported Functions
+
+Every function that takes an issue's number also takes a `Viewer`:
+
+```ts
+interface Viewer {
+  userId: string | null;   // null is nobody signed in
+  staff: boolean;          // staff read every issue
+}
+```
+
+The functions never work out who the current user is, and they do not call
+`authorize`: the app's route has decided that the caller may act. They do
+hold the visibility rule. A viewer who cannot read an issue gets a
+`NotFoundError`.
+
+| Function | What it does |
+|---|---|
+| `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. |
+| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, url, status, created }`. With a `clientKey`, a second call with the same key returns the first issue with `created: false`. |
+| `issueStatus(number, viewer): IssueStatusReport` | Where an issue stands: its status, when it last changed, its count of comments and its URL. |
+| `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. |
+| `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. The filter has `open`, `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. |
+| `countIssues(filter, viewer): IssueCounts` | How many issues pass the filter, as `{ open, closed }`. |
+| `commentOn(number, body, viewer, by?: CommentBy): Comment` | Adds a comment and calls `onCommented`. With no user in the viewer, `by` gives the name and email address. |
+| `setStatus(number, status, viewer, closeReason?): Issue` | Changes the status, records the event, and calls `onStatusChanged` and, for a close, `onClosed`. |
+| `closeIssue(number, reason: CloseReason, viewer): Issue` | `setStatus` to `closed` with a reason. |
+| `reopenIssue(number, viewer): Issue` | `setStatus` to `open`. |
+| `setLabels(number, labelIds: string[], viewer): Label[]` | Gives the issue exactly these labels and records each one added and removed. |
+| `assign(number, assigneeUserId: string \| null, viewer): Issue` | Assigns the issue, or unassigns it with `null`, and records the events. |
+| `setVisibility(number, visibility, viewer): Issue` | Makes the issue public or private. |
+| `editIssue(number, { title, body }, viewer): Issue` | Changes the title and the body and sets `editedAt`. |
+| `removeIssue(number, reason, viewer): Issue` | Removes the issue. See Moderation. |
+| `restoreIssue(number, viewer): Issue` | Puts a removed issue back. |
+| `listComments(number, viewer): Comment[]` | The comments, the oldest first. A removed comment has an empty `body`. |
+| `editComment(commentId, body, viewer): Comment` | Changes a comment. Only its author and staff can. |
+| `removeComment(commentId, reason, viewer): Comment` | Removes a comment. Only its author and staff can. |
+| `restoreComment(commentId, viewer): Comment` | Puts a removed comment back. Only staff can. |
+| `listEvents(number, viewer): IssueEvent[]` | The events, the oldest first. |
+| `listLabels(): LabelWithCount[]` | Every label with its count of issues. |
+| `saveLabel(input: NewLabel): Label` | Adds a label, or with an `id` changes it. |
+| `deleteLabel(labelId): void` | Deletes a label. Every issue loses it. |
+| `referenceFor(number, viewer): Reference \| null` | The issue as another page shows a mention of it. See Mentions From Discussions. |
+| `noteMention(number, mention: Mention): boolean` | Records a mention on the issue's timeline. See Mentions From Discussions. |
+
+`./models` also exports the helpers the pages use: `statusName`,
+`statusTone`, `closeReasonName`, `sourceName`, `statusSteps`, `isOpen`,
+`ago` and `issueNumbersIn`.
+
+## Submitting From an Agent or Another System
+
+Mount the router in the app's `index.ts`, at the `apiPath` option:
+
+```ts
+import { router as issuesRouter } from "@elements/community-issues/router";
+
+app.route("/api/*", issuesRouter);
+```
+
+Each route calls the `authorize` hook first with `source: "api"` and the
+request, so the app decides how a caller proves who it is, for example
+with a key in the `Authorization` header. The package stores no keys. The
+caller is the user the `currentUserId` hook returns, and is staff when the
+hook allows `Triage` for the request.
+
+### `POST /issues`
+
+Needs `Create`.
+
+```ts
+interface SubmitBody {
+  title: string;
+  body?: string;                    // Markdown
+  name?: string;                    // the person the issue is for
+  email?: string;                   // required when currentUserId returns null
+  visibility?: "public" | "private";
+  source?: "api" | "email" | "agent";   // "api" when left out
+  key?: string;                     // sending the same key again returns the first issue
+}
+```
+
+It answers 201, or 200 when the key was used before:
+
+```json
+{
+  "number": 128,
+  "url": "https://example.com/issues/128",
+  "status": "open",
+  "created": true
+}
+```
+
+```bash Terminal
+curl -X POST https://example.com/api/issues \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $SUPPORT_KEY" \
+  -d '{
+    "title": "Order 1042 arrived damaged",
+    "body": "The box was crushed and the lid is cracked.",
+    "name": "Lee Wong",
+    "email": "lee@example.com",
+    "source": "agent",
+    "key": "order-1042-damaged"
+  }'
+```
+
+An agent that gets no answer sends the same request again with the same
+`key`. The second request files nothing and returns the first issue.
+
+### `GET /issues/:number`
+
+Needs `Read`. It answers 200:
+
+```json
+{
+  "number": 128,
+  "title": "Order 1042 arrived damaged",
+  "status": "inProgress",
+  "statusName": "In progress",
+  "closeReason": null,
+  "url": "https://example.com/issues/128",
+  "createdAt": "2026-12-23T17:02:11.000Z",
+  "lastActivityAt": "2026-12-23T18:40:03.000Z",
+  "commentCount": 2
+}
+```
+
+`issueStatus(number, viewer)` returns the same object to the app's own
+code.
+
+### `POST /issues/:number/comments`
+
+Needs `Comment`.
+
+```ts
+interface CommentBody {
+  body: string;                     // Markdown
+  name?: string;
+  email?: string;                   // required when currentUserId returns null
+  source?: "api" | "email" | "agent";
+}
+```
+
+It answers 201 with `{ "id": "...", "number": 128, "createdAt": "..." }`.
+
+A route that fails throws, and the app's error handler answers: 403 when
+`authorize` refuses, 404 for an issue the caller cannot read, 422 for a
+body that is not valid.
+
+## Mentions From Discussions
+
+`@elements/community-discuss` shows `#128` in a thread as a link with the
+issue's title and status, and the issue's timeline shows "mentioned this
+in" with a link to the thread. Neither package imports the other. The app
+connects the two with these two hooks in `setup/packages.ts`:
+
+```ts
+import * as discuss from "@elements/community-discuss";
+import * as issues from "@elements/community-issues";
+
+discuss.configure(config.communityDiscuss, {
+  references: (text) => {
+    const found = [];
+
+    for (const match of text.matchAll(/#(\d+)/g)) {
+      const reference = issues.referenceFor(Number(match[1]), viewer());
+
+      if (reference !== null) {
+        found.push(reference);
+      }
+    }
+
+    return found;
+  },
+
+  onReferenced: (reference, from) => {
+    issues.noteMention(Number(reference.token.slice(1)), from);
+  },
+});
+```
+
+`referenceFor` reads the database, so the hook calls it in a `for` loop:
+the build does not await a call made in a `map` callback.
+
+`viewer()` is the app's own function that returns the current user's
+`Viewer`. `referenceFor` returns `{ token: "#128", url, title, state,
+variant }`, and `null` for a private issue the viewer cannot read, so the
+title of a private issue is never shown in a thread to someone who could
+not open the issue. `noteMention` takes `{ title, url, byUserId }` and
+records one event for each `url`, however many times the thread is saved.
+The `url` must start with `/` or with `https://`.
+
+## Moderation
+
+Staff are the people the `authorize` hook allows `IssuesAction.Triage`.
+
+- **Remove a comment.** The Remove button on a comment, or
+  `removeComment(commentId, reason, viewer)`. The row stays, with
+  `removedAt`, `removedByUserId` and `removedReason`. The issue shows "This
+  comment was removed." where the comment was, so the comments around it
+  keep their place. The text of a removed comment is not sent to any
+  browser. Staff see the reason. An author can remove a comment of their
+  own.
+- **Put a comment back.** The Put back button, or `restoreComment`.
+- **Remove an issue.** The Remove issue button, or `removeIssue(number,
+  reason, viewer)`. Only staff can read a removed issue. It leaves the
+  lists and the counts, and its page is not found for everyone else, its
+  submitter too.
+- **Put an issue back.** The Put issue back button, or `restoreIssue`.
+- **Make an issue private.** The Visibility control on the issue page, or
+  `setVisibility`. A public issue whose text has a customer's address or
+  order number is made private this way.
+- **Edit.** Staff can change the title, the body and any comment. The
+  issue or the comment then shows "edited".
+- **Stop a person from posting.** Refuse them in the `authorize` hook. The
+  package keeps no list of blocked users.
+
+Text that people type is Markdown and is rendered by `<MessageResponse>`
+from `@elements/ui`. HTML in the text shows as text, and a link or an image
+opens only an `http`, `https` or `mailto` address or a path of the app.
+
+## Wiring With identity
+
+```ts
+// setup/packages.ts
+import { ForbiddenError } from "@elements/app";
+import * as communityIssues from "@elements/community-issues";
+import { IssuesAction } from "@elements/community-issues";
+import { currentUser, findUser, listUsers } from "@elements/identity";
+import config from "#config";
+import { mailStatusChange } from "#app/shared/services/support-mail";
+
+communityIssues.configure(config.communityIssues, {
+  authorize: (action, about) => {
+    const user = currentUser();
+
+    switch (action) {
+      case IssuesAction.Read:
+        return;
+
+      case IssuesAction.Create:
+      case IssuesAction.Comment:
+        if (user) {
+          return;
+        }
+
+        break;
+
+      case IssuesAction.Triage:
+        if (user && user.roles.includes("support")) {
+          return;
+        }
+
+        break;
+    }
+
+    throw new ForbiddenError("You do not have access to do that.");
+  },
+
+  currentUserId: () => currentUser()?.id ?? null,
+
+  user: (userId) => {
+    const user = findUser(userId);
+
+    if (!user) {
+      return null;
+    }
+
+    return {
+      name: user.name,
+      badge: user.roles.includes("support") ? "Staff" : null,
+    };
+  },
+
+  assignees: () => {
+    return listUsers()
+      .filter((user) => user.roles.includes("support"))
+      .map((user) => ({ id: user.id, name: user.name }));
+  },
+
+  onStatusChanged: (issue, from) => mailStatusChange(issue, from),
+});
+```
+
+```jsoc
+// config.jsoc
+communityIssues: {
+  path: "/issues",
+  apiPath: "/api",
+  siteUrl: "https://example.com",
+  defaultVisibility: "private",
+  signInPath: "/account/sign-in",
+},
+```
+
+```ts
+// index.ts
+import { router as issuesRouter } from "@elements/community-issues/router";
+import issues from "#app/pages/issues/list";
+import issue from "#app/pages/issues/issue";
+import newIssue from "#app/pages/issues/new";
+import myIssues from "#app/pages/issues/mine";
+import labels from "#app/pages/issues/labels";
+
+app.route("/issues", issues);
+app.route("/issues/new", newIssue);
+app.route("/issues/mine", myIssues);
+app.route("/issues/labels", labels);
+app.route("/issues/:number", issue);
+app.route("/api/*", issuesRouter);
+```
+
+To let a visitor who is not signed in submit a support request, allow
+`IssuesAction.Create` with no user. The form then asks for a name and an
+email address.
+
+## Tests
+
+`elements test` runs the tests. They cover every exported function, every
+database constraint, each page's `load` and template, the three JSON
+routes, hostile text in every field a person types, the `authorize` hook
+for each action, an async hook that rejects, and a private issue read by
+another customer through every page, `@rpc` function, JSON route and
+exported function.
