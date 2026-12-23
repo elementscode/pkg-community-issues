@@ -1,4 +1,4 @@
-import { ForbiddenError, Request } from "@elements/app";
+import { AuthError, ForbiddenError, Request } from "@elements/app";
 import {
   Assignee,
   Comment,
@@ -72,13 +72,16 @@ export interface IssuesRequest {
  */
 export interface IssuesHooks {
   /**
-   * Decides whether the action is allowed. It throws to refuse. Every
-   * page's load function, every `@rpc` function and every JSON route calls
-   * it first. With no `authorize` passed, they all refuse. Rate limits and
-   * spam checks belong in this hook: it is given who is acting, on which
-   * issue, and the request of a JSON route.
+   * Decides whether the action is allowed. It returns true to allow. Any
+   * other answer refuses: false, nothing, or a throw. Every page's load
+   * function, every `@rpc` function and every JSON route calls it first.
+   * With no `authorize` passed, they all refuse. The package allows nothing
+   * on its own: a visitor who is not signed in reads a public issue only
+   * when this hook returns true for Read with a null userId. Rate limits
+   * and spam checks belong in this hook: it is given who is acting, on
+   * which issue, and the request of a JSON route.
    */
-  authorize?: (action: IssuesAction, about: IssuesRequest) => unknown;
+  authorize?: (action: IssuesAction, about: IssuesRequest) => boolean | Promise<boolean>;
 
   /** The id of the current user. Null, or no hook, is nobody signed in. */
   currentUserId?: () => string | null | Promise<string | null>;
@@ -189,7 +192,13 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
     userId: about.userId === undefined ? currentUser() : about.userId,
   };
 
-  settle(hooks.authorize(action, told));
+  // Only true allows. A hook that returns nothing, false or any other value
+  // refuses, so a hook that forgets to answer never opens a page. An error
+  // the hook throws, such as an AuthError that sends a signed-out person to
+  // sign in, passes through unchanged.
+  if (settle(hooks.authorize(action, told)) !== true) {
+    throw new ForbiddenError("You do not have access to do that.");
+  }
 
   return told;
 }
@@ -197,7 +206,9 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
 /**
  * Whether the app's `authorize` hook allows the action. A page asks it to
  * decide which controls to show, after its own action was authorized. The
- * hook is told the call is a probe.
+ * hook is told the call is a probe. Only a hook that returns true is a
+ * yes: a refusal, and an AuthError for a person who is not signed in, are
+ * both a no here, because a probe only hides a button.
  *
  * @server
  */
@@ -207,7 +218,7 @@ export function allowed(action: IssuesAction, about: Partial<IssuesRequest> = {}
 
     return true;
   } catch (err) {
-    if (err instanceof ForbiddenError) {
+    if (err instanceof ForbiddenError || err instanceof AuthError) {
       return false;
     }
 

@@ -1,4 +1,4 @@
-import { ForbiddenError, test, assert, equal, throws, db } from "@elements/app";
+import { AuthError, ForbiddenError, test, assert, equal, throws, db } from "@elements/app";
 import { comment as commentRoute, status as statusRoute, submit as submitRoute } from "./api";
 import { commentOn, removeComment } from "./comments";
 import { IssuesRequest, configure } from "./configure";
@@ -200,10 +200,87 @@ test("authorize", () => {
     equal(counts(), before);
   });
 
-  test("an async authorize hook that resolves lets the functions through", () => {
+  test("a hook that returns nothing, or any value but true, is refused and nothing is written", () => {
+    const answers: unknown[] = [undefined, null, false, 1, "yes", {}];
+
+    setUp();
+
+    const made = rows();
+    const before = counts();
+
+    for (const answer of answers) {
+      setUp(ADA, { authorize: (() => answer) as unknown as () => boolean });
+
+      for (const calls of Object.values(guarded(made))) {
+        for (const [name, call] of Object.entries(calls)) {
+          const err = throws(call);
+
+          assert(err instanceof ForbiddenError, `${name} is refused when the hook returns ${String(answer)}`);
+          equal(err.message, "You do not have access to do that.");
+        }
+      }
+
+      equal(counts(), before);
+    }
+  });
+
+  test("an async hook that returns false is refused and nothing is written", () => {
+    setUp(ADA, {
+      authorize: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+
+        return false;
+      },
+    });
+
+    const made = rows();
+    const before = counts();
+
+    for (const calls of Object.values(guarded(made))) {
+      for (const [name, call] of Object.entries(calls)) {
+        assert(throws(call) instanceof ForbiddenError, `${name} waits for the hook and is refused`);
+      }
+    }
+
+    equal(counts(), before);
+  });
+
+  test("a hook that returns true for Read alone lets a visitor read and shows no control", () => {
+    setUp(null, { authorize: (action) => action === IssuesAction.Read });
+
+    const made = rows();
+    const data = issueLoad(request({ number: String(made.own.number) }), RESPONSE);
+
+    equal(issuesLoad(request(), RESPONSE).canCreate, false);
+    equal([data.view.canComment, data.view.canTriage, data.view.canEdit, data.view.canClose], [false, false, false, false]);
+    assert(throws(() => postComment(made.own.number, "Hello.")) instanceof ForbiddenError);
+  });
+
+  test("an AuthError the hook throws passes through a page's load, and is a no where the package only asks", () => {
+    setUp(null, {
+      authorize: (action) => {
+        if (action === IssuesAction.Read) {
+          return true;
+        }
+
+        throw new AuthError("Sign in first.");
+      },
+    });
+
+    const made = rows();
+    const err = throws(() => newIssueLoad(request(), RESPONSE));
+
+    assert(err instanceof AuthError, "the page's load throws the hook's error");
+    equal(err.message, "Sign in first.");
+    equal(issueLoad(request({ number: String(made.own.number) }), RESPONSE).view.canComment, false);
+  });
+
+  test("an async authorize hook that returns true lets the functions through", () => {
     setUp(SAM, {
       authorize: async () => {
         await new Promise((done) => setTimeout(done, 1));
+
+        return true;
       },
       currentUserId: async () => SAM,
       user: async (id) => PEOPLE[id] ?? null,
@@ -225,6 +302,8 @@ test("authorize", () => {
     setUp(ADA, {
       authorize: (action, about) => {
         told.push([action, about]);
+
+        return true;
       },
     });
 
@@ -265,7 +344,7 @@ test("authorize", () => {
       authorize: (action, about) => {
         // A probe only asks whether to show a button, so it is not counted.
         if (action !== IssuesAction.Comment || about.userId === null || about.probe) {
-          return;
+          return true;
         }
 
         const count = (posted.get(about.userId) ?? 0) + 1;
@@ -275,6 +354,8 @@ test("authorize", () => {
         }
 
         posted.set(about.userId, count);
+
+        return true;
       },
     });
 

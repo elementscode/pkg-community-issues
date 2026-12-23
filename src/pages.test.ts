@@ -364,6 +364,8 @@ test("pages", () => {
         if (action !== 0) {
           throw new ForbiddenError("sign in first");
         }
+
+        return true;
       },
     }, { signInPath: "/support/sign-in" });
 

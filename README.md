@@ -102,7 +102,7 @@ configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
 
 | Hook | Type | What it does |
 |---|---|---|
-| `authorize` | `(action: IssuesAction, about: IssuesRequest) => unknown` | Throws to refuse the action. With no hook, every page, `@rpc` function and JSON route throws `ForbiddenError`. |
+| `authorize` | `(action: IssuesAction, about: IssuesRequest) => boolean \| Promise<boolean>` | Returns `true` to allow the action. Any other answer refuses. With no hook, every page, `@rpc` function and JSON route throws `ForbiddenError`. |
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | The id of the current user. Null, or no hook, is nobody signed in. |
 | `user` | `(userId: string) => Person \| null \| Promise<Person \| null>` | The `{ name, avatarUrl?, badge? }` of a user. Null, or no hook, shows "Member". |
 | `assignees` | `() => Assignee[] \| Promise<Assignee[]>` | The `{ id, name }` of each user an issue can be assigned to. With no hook the issue page has no assignee control. |
@@ -116,6 +116,19 @@ package awaits every hook before it uses the result, so an `authorize` hook
 that rejects stops the call before anything is read or written. Each `on`
 hook is called inside the package's `db.tx()`: the hook's writes commit
 with the package's, and a throw in the hook undoes both.
+
+### `authorize` Must Return `true`
+
+The package decides, and the hook allows an action only by returning
+`true`. A hook that returns `false`, returns nothing, or throws refuses the
+action, and the package throws `ForbiddenError`. A hook that forgets a
+`return` therefore opens no page. The hook may throw `AuthError` for a
+person who is not signed in, and that error reaches the app's error handler
+unchanged, so the app can send the person to sign in.
+
+The package allows nothing on its own. A visitor who is not signed in reads
+a public issue only when the hook returns `true` for `IssuesAction.Read`
+with a null `userId`.
 
 ### What `authorize` Is Told
 
@@ -139,9 +152,9 @@ interface IssuesRequest {
 Rate limits and spam checks are the app's. The package has none. The
 `authorize` hook is where they go: it is called before every action with
 the user, the issue and, for a JSON route, the request, so it can count the
-comments of a user or the submissions of an IP address and throw
-`ForbiddenError` when there are too many. A call with `probe: true` does
-nothing, so a hook that counts skips it.
+comments of a user or the submissions of an IP address and return `false`
+when there are too many. A call with `probe: true` does nothing, so a hook
+that counts skips it.
 
 ## Pages
 
@@ -422,7 +435,6 @@ opens only an `http`, `https` or `mailto` address or a path of the app.
 
 ```ts
 // setup/packages.ts
-import { ForbiddenError } from "@elements/app";
 import * as communityIssues from "@elements/community-issues";
 import { IssuesAction } from "@elements/community-issues";
 import { currentUser, findUser, listUsers } from "@elements/identity";
@@ -435,25 +447,18 @@ communityIssues.configure(config.communityIssues, {
 
     switch (action) {
       case IssuesAction.Read:
-        return;
+        // Anyone reads the public issues, signed in or not.
+        return true;
 
       case IssuesAction.Create:
       case IssuesAction.Comment:
-        if (user) {
-          return;
-        }
-
-        break;
+        return user !== undefined;
 
       case IssuesAction.Triage:
-        if (user && user.roles.includes("support")) {
-          return;
-        }
-
-        break;
+        return user !== undefined && user.roles.includes("support");
     }
 
-    throw new ForbiddenError("You do not have access to do that.");
+    return false;
   },
 
   currentUserId: () => currentUser()?.id ?? null,
@@ -509,9 +514,9 @@ app.route("/issues/:number", issue);
 app.route("/api/*", issuesRouter);
 ```
 
-To let a visitor who is not signed in submit a support request, allow
-`IssuesAction.Create` with no user. The form then asks for a name and an
-email address.
+To let a visitor who is not signed in submit a support request, return
+`true` for `IssuesAction.Create` with no user. The form then asks for a
+name and an email address.
 
 ## Tests
 

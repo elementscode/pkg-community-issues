@@ -70,6 +70,8 @@ export function setUp(userId: string | null = ADA, fns: IssuesHooks = {}, opts: 
       if (action === IssuesAction.Triage && userId !== SAM) {
         throw new ForbiddenError("refused Triage");
       }
+
+      return true;
     },
     currentUserId: () => userId,
     user: (id) => PEOPLE[id] ?? null,
@@ -85,6 +87,8 @@ export function allowOnly(actions: IssuesAction[], userId: string | null = ADA, 
       if (!actions.includes(action)) {
         throw new ForbiddenError(`refused ${IssuesAction[action]}`);
       }
+
+      return true;
     },
     ...fns,
   });
