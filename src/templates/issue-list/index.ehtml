@@ -10,13 +10,19 @@ function commentsText(count: number): string {
  * A list of issues, one row each: the title, then a line with the number,
  * the status, who submitted it, when, and how many comments it has. With
  * `updated` the line says when the issue last changed, for a list of a
- * person's own issues.
+ * person's own issues. `issue` returns the address of the page of the
+ * issue with a number, and each title links to it.
  */
-<IssueList (rows: IssueRowView[], updated: boolean = false, class: string = "")>
+<IssueList (
+  rows: IssueRowView[],
+  issue: (number: number) => string,
+  updated: boolean = false,
+  class: string = "",
+)>
   <ul class={["community-issues-list", class]}>
     <li e:for={row of rows} class="community-issues-row">
       <div class="community-issues-row-head">
-        <a class="community-issues-row-title" href={row.href}>{row.title}</a>
+        <a class="community-issues-row-title" href={issue(row.number)}>{row.title}</a>
         <Badge e:for={label of row.labels} variant={label.color} class="community-issues-label">{label.name}</Badge>
       </div>
 

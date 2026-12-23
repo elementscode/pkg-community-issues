@@ -5,7 +5,7 @@ import { CloseReason, IssueStatus, IssueVisibility, LabelColor } from "./models"
 import issueLoad from "./pages/issue";
 import { Issue } from "./pages/issue/template";
 import issuesLoad from "./pages/issues";
-import { Issues, listUrl } from "./pages/issues/template";
+import { Issues, listQuery } from "./pages/issues/template";
 import labelsLoad from "./pages/labels";
 import { Labels } from "./pages/labels/template";
 import myIssuesLoad from "./pages/my-issues";
@@ -15,24 +15,50 @@ import { NewIssue } from "./pages/new-issue/template";
 import { Body } from "./templates/body";
 import { StatusSteps } from "./templates/status-steps";
 import { statusSteps } from "./models";
-import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, RESPONSE, SAM, STAFF, issue, label, privateIssue, request, setUp } from "./test-data";
+import {
+  ADA,
+  ADA_VIEWER,
+  BEN,
+  BEN_VIEWER,
+  ISSUE_LINKS,
+  ISSUES_LINKS,
+  LABELS_LINKS,
+  MY_ISSUES_LINKS,
+  NEW_ISSUE_LINKS,
+  RESPONSE,
+  SAM,
+  STAFF,
+  issue,
+  label,
+  privateIssue,
+  request,
+  setUp,
+} from "./test-data";
 
 /* Every href of a page. */
 function links(page: string): string[] {
   return [...page.matchAll(/href=['"]([^'"]*)['"]/g)].map((match) => match[1].replace(/&amp;/g, "&"));
 }
 
-/* Checks that every link of a page starts with the issues path the app
-   configured. */
-function linksStartWithPath(page: string): void {
+/* Checks that every link of a page is one of the addresses the app passed
+   in `links` (or one the app gave as data, such as a mention's address),
+   or a query or a fragment of the page the browser is on, and that no form
+   posts to a path. */
+function linksComeFrom(page: string, given: string[]): void {
   const all = links(page);
 
   assert(all.length > 0, "the page has links");
 
   for (const href of all) {
-    const starts = ["/support/", "/support?", "/support#"].some((start) => href.startsWith(start));
+    assert(given.includes(href) || href.startsWith("?") || href.startsWith("#"), `${href} is from the app's links`);
+  }
 
-    assert(href === "/support" || starts, `${href} starts with the path`);
+  for (const tag of tags(page)) {
+    for (const name of ["action", "formaction"]) {
+      const target = tag.attributes[name];
+
+      assert(target === undefined || target.startsWith("#"), `a form's ${name} is ${target}`);
+    }
   }
 }
 
@@ -135,7 +161,7 @@ const HOSTILE = [
 ].join("\n\n");
 
 test("pages", () => {
-  test("the issues page loads the open issues, the counts and the filters, and its links start with the path", () => {
+  test("the issues page loads the open issues, the counts and the filters, and every link is from the app's links", () => {
     setUp();
 
     const csv = issue("Export to CSV drops the last row");
@@ -150,11 +176,10 @@ test("pages", () => {
     const data = issuesLoad(request(), RESPONSE);
 
     equal(data.title, "Issues");
-    equal(data.path, "/support");
+    assert(!JSON.stringify(data).includes("/"), "the data holds no address");
     equal(data.filter, { state: "open", label: "", assignee: "", author: "", q: "" });
     equal(data.counts, { open: 2, closed: 1 });
     equal(data.rows.map((row) => row.number), [csv.number, login.number]);
-    equal(data.rows[0].href, `/support/${csv.number}`);
     equal(data.rows[0].submitterName, "Ada Park");
     equal(data.rows[0].commentCount, 1);
     equal(data.rows[0].labels.map((one) => one.name), ["bug"]);
@@ -164,18 +189,41 @@ test("pages", () => {
     equal(data.assignees, []);
     equal([data.page, data.pageCount], [1, 1]);
 
-    const page = clean(new Issues({ data }).toHtml());
+    const page = clean(new Issues({ data, links: ISSUES_LINKS }).toHtml());
 
     assert(/<h1[^>]*>Issues<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Export to CSV drops the last row"), "a row has its title");
     assert(page.includes("by Ada Park"), "a row names its submitter");
     assert(page.includes("1 comment"), "a row counts its comments");
     assert(page.includes("New issue"), "a person who may create sees the button");
-    assert(links(page).includes(`/support/${csv.number}`), "a row links to its issue");
-    assert(links(page).includes("/support?state=closed#community-issues-list"), "the Closed tab links to the closed issues");
-    assert(links(page).includes("/support/new"), "the button links to the form");
-    assert(!links(page).includes("/support/labels"), "only staff see the link to the labels");
-    linksStartWithPath(page);
+    assert(links(page).includes(`/desk/i-${csv.number}`), "a row links to its issue");
+    assert(links(page).includes("?state=closed#community-issues-list"), "the Closed tab links to the closed issues");
+    assert(links(page).includes("?#community-issues-list"), "the Open tab links to the page with no filter");
+    assert(links(page).includes("/desk/file"), "the button links to the form");
+    assert(links(page).includes("/desk/own"), "a signed-in person sees the link to their own issues");
+    assert(!links(page).includes("/desk/tags"), "only staff see the link to the labels");
+    assert(page.includes("action='#community-issues-list'"), "the filter form asks for the page the browser is on");
+    linksComeFrom(page, [`/desk/i-${csv.number}`, `/desk/i-${login.number}`, "/desk/file", "/desk/own"]);
+  });
+
+  test("the issues page shown at a second address links its rows where that page's links say", () => {
+    setUp();
+
+    const filed = issue("Export to CSV drops the last row");
+    const data = issuesLoad(request(), RESPONSE);
+
+    const portal = clean(new Issues({
+      data,
+      links: {
+        issue: (number: number) => `/account/help/${number}`,
+        newIssue: "/account/help/ask",
+        myIssues: "/account/help",
+        labels: "/account/help",
+      },
+    }).toHtml());
+
+    linksComeFrom(portal, [`/account/help/${filed.number}`, "/account/help/ask", "/account/help"]);
+    assert(links(portal).includes(`/account/help/${filed.number}`), "the row links to the portal's page of the issue");
   });
 
   test("the issues page reads state, label, assignee, author, q and page from the address", () => {
@@ -214,15 +262,15 @@ test("pages", () => {
     equal([data.canTriage, data.assignees.length], [true, 1]);
 
     const paged = issuesLoad(request(), RESPONSE);
-    const page = clean(new Issues({ data: paged }).toHtml());
+    const page = clean(new Issues({ data: paged, links: ISSUES_LINKS }).toHtml());
 
     equal([paged.page, paged.pageCount], [1, 2]);
-    assert(links(page).includes("/support?page=2#community-issues-list"), "the pager links to the second page");
-    assert(links(page).includes("/support/labels"), "staff see the link to the labels");
-    linksStartWithPath(page);
+    assert(links(page).includes("?page=2#community-issues-list"), "the pager links to the second page");
+    assert(links(page).includes("/desk/tags"), "staff see the link to the labels");
+    linksComeFrom(page, [`/desk/i-${csv.number}`, `/desk/i-${login.number}`, "/desk/file", "/desk/own", "/desk/tags"]);
 
-    equal(listUrl("/support", { state: "closed", label: "l", assignee: "me", author: "", q: "a b" }, 3), "/support?state=closed&label=l&assignee=me&q=a%20b&page=3");
-    equal(listUrl("/support", { state: "open", label: "", assignee: "", author: "", q: "" }), "/support");
+    equal(listQuery({ state: "closed", label: "l", assignee: "me", author: "", q: "a b" }, 3), "?state=closed&label=l&assignee=me&q=a%20b&page=3");
+    equal(listQuery({ state: "open", label: "", assignee: "", author: "", q: "" }), "?");
   });
 
   test("the issues page says when no issue matches", () => {
@@ -231,12 +279,12 @@ test("pages", () => {
     const empty = issuesLoad(request(), RESPONSE);
 
     equal([empty.signedIn, empty.rows.length], [false, 0]);
-    assert(new Issues({ data: empty }).toHtml().includes("No issues are open."), "an empty list says so");
+    assert(new Issues({ data: empty, links: ISSUES_LINKS }).toHtml().includes("No issues are open."), "an empty list says so");
 
     const searched = issuesLoad(request({}, { q: "zebra", author: "me" }), RESPONSE);
 
     equal(searched.filter.author, "me");
-    assert(new Issues({ data: searched }).toHtml().includes("No issues match these filters."), "an empty search says so");
+    assert(new Issues({ data: searched, links: ISSUES_LINKS }).toHtml().includes("No issues match these filters."), "an empty search says so");
   });
 
   test("the issue page loads the issue, its steps and its timeline of comments and events in order", () => {
@@ -249,14 +297,14 @@ test("pages", () => {
     setStatus(filed.number, IssueStatus.InProgress, STAFF);
     setLabels(filed.number, [bug.id], STAFF);
     assign(filed.number, SAM, STAFF);
-    noteMention(filed.number, { title: "CSV tips", url: "/support/thread", byUserId: BEN });
+    noteMention(filed.number, { title: "CSV tips", url: "/forum/thread", byUserId: BEN });
     commentOn(filed.number, "Fixed in the next release.", STAFF);
 
     const data = issueLoad(request({ number: String(filed.number) }), RESPONSE);
     const view = data.view;
 
     equal(data.title, `Export to CSV drops the last row · Issue #${filed.number}`);
-    equal(data.path, "/support");
+    equal(Object.keys(data).sort(), ["assignees", "key", "labels", "signedIn", "title", "view"]);
     equal([view.number, view.title, view.statusName, view.statusTone], [filed.number, filed.title, "In progress", "info"]);
     equal(view.steps.map((step) => step.state), ["done", "current", "todo", "todo"]);
     equal(view.submitter, { name: "Ada Park", avatarUrl: "", badge: "" });
@@ -278,7 +326,7 @@ test("pages", () => {
     equal(view.timeline[0].person.avatarUrl, "/avatars/ben.png");
     equal(view.timeline.map((item) => item.canEdit), [false, false, false, false, false, false]);
 
-    const page = clean(new Issue({ data }).toHtml());
+    const page = clean(new Issue({ data, links: ISSUE_LINKS }).toHtml());
 
     assert(page.includes("Export to CSV drops the last row"), "the page has the title");
     assert(page.includes(`#${filed.number}`), "the page has the number");
@@ -288,12 +336,13 @@ test("pages", () => {
     assert(page.includes("aria-current='step'"), "one step is the current one");
     assert(page.includes("Fixed in the next release."), "a comment is shown");
     assert(page.includes("mentioned this in"), "a mention is shown");
-    assert(links(page).includes("/support/thread"), "a mention links to its page");
+    assert(links(page).includes("/forum/thread"), "a mention links to the address the app recorded");
     assert(page.includes("Add a comment"), "a person who may comment sees the box");
     assert(page.includes("Close issue"), "the submitter may close the issue");
     assert(!page.includes("Reason when closed"), "only staff see the status control");
     assert(!page.includes("Remove issue"), "only staff may remove the issue");
-    linksStartWithPath(page);
+    equal(links(page), ["/desk/all", "/forum/thread"]);
+    linksComeFrom(page, ["/desk/all", "/forum/thread"]);
   });
 
   test("the issue page gives staff the controls and an author their own comment's buttons", () => {
@@ -311,11 +360,12 @@ test("pages", () => {
     equal(staff.labels.map((one) => one.name), ["bug"]);
     equal(staff.assignees, [{ id: SAM, name: "Sam Reyes" }]);
 
-    const page = clean(new Issue({ data: staff }).toHtml());
+    const page = clean(new Issue({ data: staff, links: ISSUE_LINKS }).toHtml());
 
     assert(page.includes("Reason when closed"), "staff see the status control");
     assert(page.includes("Remove issue"), "staff may remove the issue");
     assert(page.includes("Manage labels"), "staff see the link to the labels");
+    equal(links(page), ["/desk/all", "/desk/tags"]);
 
     setUp(BEN);
 
@@ -323,7 +373,7 @@ test("pages", () => {
 
     equal([ben.view.canTriage, ben.view.canEdit, ben.view.canClose, ben.view.canComment], [false, false, false, true]);
     equal(ben.view.timeline.map((item) => [item.id, item.canEdit, item.canRemove]), [[bens.id, true, true]]);
-    assert(!new Issue({ data: ben }).toHtml().includes("Close issue"), "another customer may not close the issue");
+    assert(!new Issue({ data: ben, links: ISSUE_LINKS }).toHtml().includes("Close issue"), "another customer may not close the issue");
   });
 
   test("the issue page shows a removed comment as removed and sends none of its text", () => {
@@ -343,7 +393,7 @@ test("pages", () => {
     ]);
     equal(data.view.commentCount, 1);
 
-    const page = clean(new Issue({ data }).toHtml());
+    const page = clean(new Issue({ data, links: ISSUE_LINKS }).toHtml());
 
     assert(page.includes("This comment was removed."), "the removed comment keeps its place");
     assert(!page.includes("cheap watches"), "the removed text is not in the page");
@@ -357,7 +407,7 @@ test("pages", () => {
     equal(staff.view.timeline[0].removedReason, "Advertising");
     equal(staff.view.timeline[0].canRestore, true);
     assert(!JSON.stringify(staff).includes("cheap watches"), "staff are not sent the removed text either");
-    assert(clean(new Issue({ data: staff }).toHtml()).includes("Reason: Advertising"), "staff see the reason");
+    assert(clean(new Issue({ data: staff, links: ISSUE_LINKS }).toHtml()).includes("Reason: Advertising"), "staff see the reason");
   });
 
   test("the issue page shows a visitor who is not signed in a box in place of the comment form", () => {
@@ -369,17 +419,17 @@ test("pages", () => {
 
         return true;
       },
-    }, { signInPath: "/support/sign-in" });
+    });
 
     const filed = issue();
     const data = issueLoad(request({ number: String(filed.number) }), RESPONSE);
 
     equal([data.signedIn, data.view.canComment, data.view.canClose], [false, false, false]);
 
-    const page = clean(new Issue({ data }).toHtml());
+    const page = clean(new Issue({ data, links: ISSUE_LINKS }).toHtml());
 
     assert(page.includes("to add a comment."), "the box says what signing in is for");
-    assert(links(page).includes("/support/sign-in"), "the box links to the sign-in page");
+    equal(links(page), ["/desk/all", "/enter"], "the box links to the app's sign-in page");
     assert(!page.includes("Write a comment"), "the comment form is not shown");
   });
 
@@ -407,12 +457,12 @@ test("pages", () => {
     setUp(SAM);
 
     const data = issueLoad(request({ number: String(filed.number) }), RESPONSE);
-    const page = clean(new Issue({ data }).toHtml());
+    const page = clean(new Issue({ data, links: ISSUE_LINKS }).toHtml());
 
     equal([data.view.isRemoved, data.view.removedReason], [true, "Spam"]);
     assert(page.includes("This issue was removed."), "staff see that it was removed");
     assert(page.includes("Put issue back"), "staff may put it back");
-    assert(new Issues({ data: issuesLoad(request(), RESPONSE) }).toHtml().includes("Removed"), "the list marks it");
+    assert(new Issues({ data: issuesLoad(request(), RESPONSE), links: ISSUES_LINKS }).toHtml().includes("Removed"), "the list marks it");
   });
 
   test("hostile text in an issue, a comment, a label and a name runs no script", () => {
@@ -426,11 +476,11 @@ test("pages", () => {
     noteMention(filed.number, { title: "<script>alert(6)</script>", url: "/t/<script>alert(6)</script>", byUserId: null });
     removeIssue(filed.number, "<script>alert(7)</script>", STAFF);
 
-    const issuePage = new Issue({ data: issueLoad(request({ number: String(filed.number) }), RESPONSE) }).toHtml();
-    const listPage = new Issues({ data: issuesLoad(request({}, { q: "<script>alert(8)</script>" }), RESPONSE) }).toHtml();
-    const allPage = new Issues({ data: issuesLoad(request(), RESPONSE) }).toHtml();
-    const minePage = new MyIssues({ data: myIssuesLoad(request(), RESPONSE) }).toHtml();
-    const labelsPage = new Labels({ data: labelsLoad(request(), RESPONSE) }).toHtml();
+    const issuePage = new Issue({ data: issueLoad(request({ number: String(filed.number) }), RESPONSE), links: ISSUE_LINKS }).toHtml();
+    const listPage = new Issues({ data: issuesLoad(request({}, { q: "<script>alert(8)</script>" }), RESPONSE), links: ISSUES_LINKS }).toHtml();
+    const allPage = new Issues({ data: issuesLoad(request(), RESPONSE), links: ISSUES_LINKS }).toHtml();
+    const minePage = new MyIssues({ data: myIssuesLoad(request(), RESPONSE), links: MY_ISSUES_LINKS }).toHtml();
+    const labelsPage = new Labels({ data: labelsLoad(request(), RESPONSE), links: LABELS_LINKS }).toHtml();
     const body = new Body({ markdown: HOSTILE }).toHtml();
 
     assert(issuePage.includes("&lt;script>alert(0)&lt;/script>"), "the title is shown as text");
@@ -467,7 +517,7 @@ test("pages", () => {
     equal(noteMention(filed.number, { title: "A thread", url: "https://example.com/t/1", byUserId: null }), true);
     equal(noteMention(filed.number, { title: "A thread", url: "/discussions/t/1", byUserId: null }), true);
 
-    const page = new Issue({ data: issueLoad(request({ number: String(filed.number) }), RESPONSE) }).toHtml();
+    const page = new Issue({ data: issueLoad(request({ number: String(filed.number) }), RESPONSE), links: ISSUE_LINKS }).toHtml();
 
     runsNoScript(page);
     equal(links(page).filter((href) => href.includes("/t/1")), ["https://example.com/t/1", "/discussions/t/1"]);
@@ -478,21 +528,22 @@ test("pages", () => {
 
     const data = newIssueLoad(request(), RESPONSE);
 
-    equal(data, { title: "New issue", path: "/support", signedIn: true, visibility: IssueVisibility.Private });
+    equal(data, { title: "New issue", signedIn: true, visibility: IssueVisibility.Private });
 
-    const page = clean(new NewIssue({ data }).toHtml());
+    const page = clean(new NewIssue({ data, links: NEW_ISSUE_LINKS }).toHtml());
 
     assert(/<h1[^>]*>New issue<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Submit issue"), "the form has its button");
     assert(!page.includes("Your email"), "a signed-in person is not asked for an email");
-    linksStartWithPath(page);
+    equal(links(page), ["/desk/all", "/desk/all"], "the link back and Cancel are the app's issues page");
+    linksComeFrom(page, ["/desk/all"]);
 
     setUp(null);
 
     const visitor = newIssueLoad(request(), RESPONSE);
 
     equal([visitor.signedIn, visitor.visibility], [false, IssueVisibility.Public]);
-    assert(new NewIssue({ data: visitor }).toHtml().includes("Your email"), "a visitor is asked for an email");
+    assert(new NewIssue({ data: visitor, links: NEW_ISSUE_LINKS }).toHtml().includes("Your email"), "a visitor is asked for an email");
   });
 
   test("the My issues page lists the current user's issues, private ones too, open and closed apart", () => {
@@ -516,7 +567,7 @@ test("pages", () => {
     equal(data.closed.rows.map((row) => [row.number, row.statusName]), [[done.number, "Resolved"]]);
     equal([data.signedIn, data.canCreate], [true, true]);
 
-    const page = clean(new MyIssues({ data }).toHtml());
+    const page = clean(new MyIssues({ data, links: MY_ISSUES_LINKS }).toHtml());
 
     assert(/<h1[^>]*>My issues<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Refund for order 1042"), "a private issue of one's own is listed");
@@ -524,7 +575,14 @@ test("pages", () => {
     assert(page.includes("updated just now"), "a row says when it last changed");
     assert(!page.includes("Someone else"), "another person's issue is not listed");
     assert(page.includes("Resolved and closed"), "the finished issues have their own list");
-    linksStartWithPath(page);
+
+    equal(links(page), [
+      "/desk/all",
+      "/desk/file",
+      `/desk/i-${secret.number}`,
+      `/desk/i-${open.number}`,
+      `/desk/i-${done.number}`,
+    ]);
 
     setUp(SAM);
 
@@ -552,14 +610,22 @@ test("pages", () => {
     equal(two.open.rows.map((row) => row.number), [first.number]);
     equal(two.open.page, 2);
     equal([two.closed.page, two.closed.rows.map((row) => row.number)], [1, [done.number]]);
-    assert(
-      links(new MyIssues({ data: one }).toHtml()).includes("/support/mine?page=2#community-issues-mine-open"),
-      "the list links to its next page",
-    );
+
+    const page = new MyIssues({ data: one, links: MY_ISSUES_LINKS }).toHtml();
+
+    assert(links(page).includes("?page=2#community-issues-mine-open"), "the list links to its next page");
+
+    linksComeFrom(page, [
+      "/desk/all",
+      "/desk/file",
+      `/desk/i-${second.number}`,
+      `/desk/i-${third.number}`,
+      `/desk/i-${done.number}`,
+    ]);
   });
 
   test("the My issues page asks a visitor who is not signed in to sign in", () => {
-    setUp(null, {}, { signInPath: "/support/sign-in" });
+    setUp(null);
 
     issue();
 
@@ -567,10 +633,11 @@ test("pages", () => {
 
     equal([data.signedIn, data.open.rows, data.closed.rows], [false, [], []]);
 
-    const page = clean(new MyIssues({ data }).toHtml());
+    const page = clean(new MyIssues({ data, links: MY_ISSUES_LINKS }).toHtml());
 
     assert(page.includes("to see the issues you submitted."), "the page asks the visitor to sign in");
-    assert(links(page).includes("/support/sign-in"), "the page links to the sign-in page");
+    assert(links(page).includes("/enter"), "the page links to the app's sign-in page");
+    linksComeFrom(page, ["/desk/all", "/desk/file", "/enter"]);
   });
 
   test("the labels page loads every label with its count of issues", () => {
@@ -586,13 +653,17 @@ test("pages", () => {
     equal(data.title, "Labels");
     equal(data.labels.map((one) => [one.name, one.color, one.issueCount]), [["billing", "info", 0], ["bug", "danger", 1]]);
 
-    const page = clean(new Labels({ data }).toHtml());
+    const page = clean(new Labels({ data, links: LABELS_LINKS }).toHtml());
 
     assert(/<h1[^>]*>Labels<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("1 issue"), "a label counts its issues");
     assert(page.includes("Add label"), "the form has its button");
-    assert(links(page).includes(`/support?label=${bug.id}`), "a label links to its issues");
-    linksStartWithPath(page);
+    equal(links(page).length, 3);
+    assert(links(page).includes(`/desk/all?label=${bug.id}`), "a label links to the app's issues page with its filter");
+
+    for (const href of links(page)) {
+      assert(href === "/desk/all" || href.startsWith("/desk/all?label="), `${href} starts with the app's issues page`);
+    }
 
     setUp(ADA);
 

@@ -32,20 +32,18 @@ From the services scaffold:
 
 ```jsoc config.jsoc
 communityIssues: {
-  path: "/b/support",
-  siteUrl: env("APP_URL", "http://localhost:4100"),
   defaultVisibility: "private",
-  signInPath: "/account/sign-in",
 },
 ```
 
-`siteUrl` starts the link in the two emails. Development runs on the second
-argument of `env()`, the local address of the app. Production needs
-`APP_URL` set to the site's public address, such as `https://example.com`.
+No key holds a path or an address. The app's `index.ts` routes each page,
+each wrapper page passes the package's template the links it shows, and the
+app builds the address in each email. The Routes section below has all
+three.
 
-Two more keys are for an app that uses what they turn on. The store scaffold
-lets a shopper with no account file a request and follow it by a link, so
-it sets the secret that signs the link's key:
+One more key is for an app with submitters who have no account. The store
+scaffold lets a shopper with no account file a request and follow it by a
+link, so it sets the secret that signs the link's key:
 
 ```jsoc config.jsoc
 trackingSecret: env("SUPPORT_SECRET", "store-development-support-secret"),
@@ -54,9 +52,6 @@ trackingSecret: env("SUPPORT_SECRET", "store-development-support-secret"),
 Development runs on the second argument. Production needs `SUPPORT_SECRET`
 set to a long random string. With the key left out, no issue has a tracking
 key.
-
-The SaaS scaffold mounts the JSON API and sets where: `apiPath: "/api"`, which
-is also the default.
 
 ### Setup
 
@@ -124,9 +119,9 @@ signed-in user passes. Both are exported from the app's
 
 ### Routes
 
-From the services scaffold. Staff triage every request under `/b/support`, the
-`path` option. The fixed paths are routed before the one that takes a
-number:
+From the services scaffold. The app's `index.ts` decides every path. Staff
+triage every request under `/b/support`. The fixed paths are routed before
+the one that takes a number:
 
 ```ts index.ts
 import supportIssues from "#app/pages/support/issues";
@@ -143,7 +138,10 @@ app.route("/b/support/:number", supportIssue);
 ```
 
 Each route is a wrapper page of two files. The wrapper calls the package's
-`load` and puts the package's template in the app's layout:
+`load` and puts the package's template in the app's layout. The wrapper's
+template passes `links`, the addresses the page links to, written with the
+paths `index.ts` routes. `links` is required, and its type lists what the
+page needs, so a wrapper that leaves a link out is a compile error:
 
 ```ts app/pages/support/issue/index.ts
 import { Request, Response } from "@elements/app";
@@ -178,19 +176,39 @@ import { SiteLayout } from "#app/shared/templates/site-layout";
   </head>
   <body>
     <SiteLayout {shell} active="issues">
-      <Issue {data} />
+      <Issue
+        {data}
+        links={{
+          issues: "/b/support",
+          labels: "/b/support/labels",
+          signIn: "/account/sign-in",
+        }}
+      />
     </SiteLayout>
   </body>
 </html>
 ```
 
-The other wrappers have the same two files with the folder, tag and data
-type of their row in the Pages table.
+The other wrappers have the same two files with the folder, tag, data type
+and links type of their row in the Pages table. The issues page takes a
+function for the page of one issue:
 
-The same pages can be routed a second time under another path. The
-services scaffold shows a client their own requests in its portal with three
-more routes, and each wrapper sets `path` on the data, so the links of the
-page stay in the portal:
+```ehtml app/pages/support/issues/template.ehtml
+<Issues
+  {data}
+  links={{
+    issue: (number: number) => `/b/support/${number}`,
+    newIssue: "/b/support/new",
+    myIssues: "/b/support/mine",
+    labels: "/b/support/labels",
+  }}
+/>
+```
+
+The same pages can be routed a second time under another path, with other
+links. The services scaffold shows a client their own requests in its portal
+with three more routes, and each portal wrapper passes links that stay in
+the portal:
 
 ```ts index.ts
 import portalRequests from "#app/pages/portal/my-issues";
@@ -202,31 +220,69 @@ app.route("/portal/requests/new", portalNewRequest);
 app.route("/portal/requests/:number", portalRequest);
 ```
 
-```ts app/pages/portal/issue/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/community-issues/pages/issue";
-import { PORTAL_REQUESTS } from "#app/shared/support/requests";
-import { currentViewer } from "#app/shared/viewer";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    viewer: currentViewer(),
-    data: { ...load(req, res), path: PORTAL_REQUESTS },
-  });
-}
+```ehtml app/pages/portal/my-issues/template.ehtml
+<MyIssues
+  {data}
+  links={{
+    issues: "/portal",
+    issue: (number: number) => `/portal/requests/${number}`,
+    newIssue: "/portal/requests/new",
+    signIn: "/account/sign-in",
+  }}
+/>
 ```
 
-`PORTAL_REQUESTS` is the app's constant `"/portal/requests"`, and
-`currentViewer` is the app's function that says who is signed in, for the
-header of its customer site.
+```ehtml app/pages/portal/issue/template.ehtml
+<Issue
+  {data}
+  links={{
+    issues: "/portal/requests",
+    labels: "/b/support/labels",
+    signIn: "/account/sign-in",
+  }}
+/>
+```
 
-The JSON API is a router. The SaaS scaffold mounts it at its `apiPath` option:
+The portal's page of one issue links back to `/portal/requests`, where the
+portal routes the My issues page. Only staff are shown the link to the
+labels page, so it names the staff address.
+
+The JSON API is a router with relative routes. The app mounts it at the
+path it wants. The SaaS scaffold mounts it under `/api`, so its routes are
+`/api/issues`, `/api/issues/:number` and `/api/issues/:number/comments`:
 
 ```ts index.ts
 import { router as issuesRouter } from "@elements/community-issues/router";
 
 app.route("/api/*", issuesRouter);
+```
+
+The app builds each full address of an issue's page, because only the app
+knows its own address and its route. `getAppUrl()` is the framework's
+function for the app's address. `trackingQuery(issue)` returns `?key=<key>`
+for an issue with a tracking key and `""` for an issue with none:
+
+```ts app/shared/support/requests.ts
+import { getAppUrl } from "@elements/app";
+import * as communityIssues from "@elements/community-issues";
+import type { Issue } from "@elements/community-issues/models";
+
+/** @server */
+export function requestUrl(issue: Issue): string {
+  return `${getAppUrl()}/portal/requests/${issue.number}${communityIssues.trackingQuery(issue)}`;
+}
+```
+
+The app gives that address to `issueReceivedData` and
+`issueStatusChangedData` for the two emails, as the Hooks section shows. An
+app whose JSON API answers a caller outside the app also passes the function
+as the `trackingUrl` hook, and `POST /issues` then answers with it:
+
+```ts setup/packages.ts
+communityIssues.configure(config.communityIssues as IssuesOptions, {
+  authorize: authorizeCommunityIssues,
+  trackingUrl: requestUrl,
+});
 ```
 
 The package calls `authorize` for each API request with `source` set to
@@ -355,6 +411,7 @@ import type { IssueStatus } from "@elements/community-issues/models";
 import * as email from "@elements/email";
 import RequestReceivedEmail from "#app/emails/request-received";
 import RequestStatusChangedEmail from "#app/emails/request-status-changed";
+import { requestUrl } from "#app/shared/support/requests";
 
 /** Which of the two support emails the job sends. */
 export type RequestEmailKind = "received" | "statusChanged";
@@ -392,7 +449,7 @@ export class SendRequestEmailJob extends Job<SendRequestEmailFields> {
     const layout = email.layoutData();
 
     if (kind === "received") {
-      const data = communityIssues.issueReceivedData(issue);
+      const data = communityIssues.issueReceivedData(issue, requestUrl(issue));
       const to = addressOf(data.to, data.submitterUserId);
 
       if (to !== null) {
@@ -413,7 +470,7 @@ export class SendRequestEmailJob extends Job<SendRequestEmailFields> {
       return;
     }
 
-    const data = communityIssues.issueStatusChangedData(issue, from);
+    const data = communityIssues.issueStatusChangedData(issue, from, requestUrl(issue));
     const to = addressOf(data.to, data.submitterUserId);
 
     if (to !== null) {
@@ -430,7 +487,9 @@ export class SendRequestEmailJob extends Job<SendRequestEmailFields> {
 }
 ```
 
-`RequestReceivedEmail` and `RequestStatusChangedEmail` are the app's
+`requestUrl` is the app's function from the Routes section. It builds the
+full address of the request's page, and the address is the link in each
+email's body. `RequestReceivedEmail` and `RequestStatusChangedEmail` are the app's
 `@email` templates around the package's two bodies. The services scaffold's
 template of the first:
 
@@ -495,7 +554,13 @@ export function issueReferences(text: string): Reference[] {
     const reference = communityIssues.referenceFor(Number(match[1]), issuesViewer());
 
     if (reference !== null) {
-      found.push(reference);
+      found.push({
+        token: reference.token,
+        url: `/b/support/${reference.number}`,
+        title: reference.title,
+        state: reference.state,
+        variant: reference.variant,
+      });
     }
   }
 
@@ -515,6 +580,8 @@ communityDiscuss.configure(config.communityDiscuss, {
 });
 ```
 
+`referenceFor` returns the issue's number, title and status and no address.
+The app adds `url` with the path its `index.ts` routes the issue's page at.
 The SaaS scaffold's call passes its other hooks too, which the README of
 `@elements/community-discuss` shows. The loop is a `for`, not a `map`,
 because `referenceFor` reads the database and the build waits for a call in
@@ -594,10 +661,11 @@ number no issue has, the lists and the counts leave the issue out, and
 A submitter who is a name and an email address has no user id and cannot
 sign in. With the `trackingSecret` option set, that submitter's issue has a
 tracking key: the HMAC-SHA256 of the issue's id with the secret, in
-base64url. The tracking URL ends with `?key=<key>`. It is the address the
-new issue form opens after a submit, the `url` that `submitIssue` returns
-and the `url` in both emails. Whoever opens the issue page at that address
-reads the issue as its submitter does, private or not, and sees the comment
+base64url. `submitIssue` returns the key, and `trackingKey(issue)` and
+`trackingQuery(issue)` return it for the app's own code. The new issue form
+opens the issue's page with `?key=<key>` in the address after a submit, and
+the app writes the same query in the link of both emails. Whoever opens the
+issue page with the key in its address reads the issue as its submitter does, private or not, and sees the comment
 form. A comment sent from it has the name and the email address the issue
 was submitted with, and it moves an issue that waits on the customer back
 to `open`. The key holder sees no button to edit, close or triage, and the
@@ -621,13 +689,12 @@ the app's `setup/packages.ts`. "Integration" above shows the call.
 
 | Option | Type | Default | What it sets |
 |---|---|---|---|
-| `path` | `string` | `"/issues"` | The path the app routes the pages under. Every link in a page starts with it. |
-| `apiPath` | `string` | `"/api"` | The path the app mounts the JSON router at. |
-| `siteUrl` | `string` | `""` | The start of the app's address, such as `"https://example.com"`. The tracking URL is `siteUrl + path + "/" + number`. |
 | `pageSize` | `number` | `25` | How many issues a list page shows. |
 | `defaultVisibility` | `IssueVisibility` | `IssueVisibility.Public` | The visibility of an issue whose submitter did not choose one. |
-| `signInPath` | `string` | `""` | Where a visitor who is not signed in is sent to sign in. Empty shows the words with no link. |
-| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. With one set, the tracking URL of an issue whose submitter has no account ends with `?key=<key>`, and the issue page shows the issue to whoever opens that URL. Empty means no keys. See Privacy. |
+| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. With one set, an issue whose submitter has no account has a tracking key, and the issue page shows the issue to whoever opens it with `?key=<key>` in the address. Empty means no keys. See Privacy. |
+
+No option holds a path or an address. The app's `index.ts` routes the
+pages and mounts the router, and each wrapper page passes `links`.
 
 ## Hooks
 
@@ -641,6 +708,7 @@ the app's `setup/packages.ts`. "Integration" above shows the call.
 | `onCommented` | `(issue: Issue, comment: Comment) => unknown` | Called when a comment is added. |
 | `onStatusChanged` | `(issue: Issue, from: IssueStatus, byUserId: string \| null) => unknown` | Called when the status changes, with the status the issue had. An app emails the submitter from it. See Emails. |
 | `onClosed` | `(issue: Issue, byUserId: string \| null) => unknown` | Called when an issue is closed, after `onStatusChanged`. |
+| `trackingUrl` | `(issue: Issue) => string \| Promise<string>` | The full address of the issue's page for its submitter, which the app builds from `getAppUrl()`, its own route and `trackingQuery(issue)`. `POST /issues` answers with it as `trackingUrl`. With no hook the answer has no address. |
 
 A hook may be async, as a function that reads the app's database is. The
 package awaits every hook before it uses the result, so an `authorize` hook
@@ -708,8 +776,8 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 | Function | What it does |
 |---|---|
 | `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. |
-| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, url, key, status, created }`. `key` is the issue's tracking key, or `""` when it has none. With a `clientKey`, a second call with the same key returns the first issue with `created: false`. |
-| `issueStatus(number, viewer): IssueStatusReport` | Where an issue stands: its status, when it last changed, its count of comments and its URL. |
+| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, key, status, created }`. `key` is the issue's tracking key, or `""` when it has none. With a `clientKey`, a second call with the same key returns the first issue with `created: false`. |
+| `issueStatus(number, viewer): IssueStatusReport` | Where an issue stands: its status, when it was opened, when it last changed and its count of comments. |
 | `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. |
 | `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. The filter has `open`, `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. |
 | `countIssues(filter, viewer): IssueCounts` | How many issues pass the filter, as `{ open, closed }`. |
@@ -733,8 +801,11 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 | `deleteLabel(labelId): void` | Deletes a label. Every issue loses it. |
 | `referenceFor(number, viewer): Reference \| null` | The issue as another page shows a mention of it. See References. |
 | `noteMention(number, mention: Mention): boolean` | Records a mention on the issue's timeline. See References. |
-| `issueReceivedData(issue: Issue): IssueReceivedData` | What the email to the submitter of a new issue says, for `<IssueReceivedBody>`. |
-| `issueStatusChangedData(issue: Issue, from: IssueStatus): IssueStatusChangedData` | What the email about a change of status says, for `<IssueStatusChangedBody>`. |
+| `issueReceivedData(issue: Issue, url: string): IssueReceivedData` | What the email to the submitter of a new issue says, for `<IssueReceivedBody>`. `url` is the full address of the issue's page, which the app builds. |
+| `issueStatusChangedData(issue: Issue, from: IssueStatus, url: string): IssueStatusChangedData` | What the email about a change of status says, for `<IssueStatusChangedBody>`. `url` is the full address of the issue's page, which the app builds. |
+| `trackingKey(issue): string` | The issue's tracking key, or `""` when it has none. See Privacy. |
+| `trackingQuery(issue): string` | `?key=<key>` for an issue with a tracking key and `""` for an issue with none. The app writes it after its own address of the issue's page. |
+| `isTrackingKey(issue, key): boolean` | Whether `key` is the issue's tracking key, compared in constant time. |
 
 `./models` also exports the helpers the pages use: `statusName`,
 `statusTone`, `closeReasonName`, `sourceName`, `statusSteps`, `isOpen`,
@@ -743,25 +814,55 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 ## Pages
 
 Each page is a folder under `src/pages/`: a `load(req, res)` function and
-a template with one `data` attribute. The app writes the route and the
-`<html>` page around the template.
+a template with two attributes, `data` and `links`. `data` is what `load`
+returns. `links` holds the addresses the page links to, and the app's
+wrapper page writes it. The app writes the route and the `<html>` page
+around the template. The Route column is an example: the app's `index.ts`
+decides each path.
 
-| Folder | Tag | Data type | Route | What `load` checks and reads |
-|---|---|---|---|---|
-| `issues` | `<Issues>` | `IssuesData` | `<path>` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
-| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | `Read`. `req.params.number` and `req.query.key`. With the issue's tracking key in `key`, the viewer reads the issue as its submitter does and `data.key` holds the key. Throws `NotFoundError` for an issue the viewer cannot read. |
-| `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | `Create`. With nobody signed in the form asks for a name and an email address. |
-| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
-| `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | `Triage`. |
+| Folder | Tag | Data type | Links type | Example route | What `load` checks and reads |
+|---|---|---|---|---|---|
+| `issues` | `<Issues>` | `IssuesData` | `IssuesLinks` | `/issues` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
+| `issue` | `<Issue>` | `IssueData` | `IssueLinks` | `/issues/:number` | `Read`. `req.params.number` and `req.query.key`. With the issue's tracking key in `key`, the viewer reads the issue as its submitter does and `data.key` holds the key. Throws `NotFoundError` for an issue the viewer cannot read. |
+| `new-issue` | `<NewIssue>` | `NewIssueData` | `NewIssueLinks` | `/issues/new` | `Create`. With nobody signed in the form asks for a name and an email address. |
+| `my-issues` | `<MyIssues>` | `MyIssuesData` | `MyIssuesLinks` | `/issues/mine` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
+| `labels` | `<Labels>` | `LabelsData` | `LabelsLinks` | `/issues/labels` | `Triage`. |
 
-Route `<path>/new`, `<path>/mine` and `<path>/labels` before
-`<path>/:number`. The routes, the menu entries and a wrapper page are under
+The route of the `issue` page has a `:number` parameter. An app that routes
+the pages under one path routes the fixed paths before the one with
+`:number`. The routes, the menu entries and a wrapper page are under
 "Integration".
+
+Each page's `index.ts` exports its links type and its data type. Every
+member of a links type is required.
+
+| Links type | Member | The address of |
+|---|---|---|
+| `IssuesLinks` | `issue: (number: number) => string` | The page of the issue with a number. Each row's title links to it. |
+| | `newIssue: string` | The new issue page. |
+| | `myIssues: string` | The My issues page. |
+| | `labels: string` | The labels page. Only staff are shown the link. |
+| `IssueLinks` | `issues: string` | The issues page, for the link back. |
+| | `labels: string` | The labels page. Only staff are shown the link. |
+| | `signIn: string` | The app's sign-in page. A signed-out visitor is shown the link. |
+| `NewIssueLinks` | `issues: string` | The issues page, for the link back and Cancel. |
+| | `issue: (number: number) => string` | The page of the issue with a number, with no query. The browser opens it after a submit, with `?key=<key>` after it for an issue with a tracking key. |
+| `MyIssuesLinks` | `issues: string` | The issues page, for the link back. |
+| | `issue: (number: number) => string` | The page of the issue with a number. |
+| | `newIssue: string` | The new issue page. |
+| | `signIn: string` | The app's sign-in page. |
+| `LabelsLinks` | `issues: string` | The issues page, with no query. Each label's count links to it with `?label=<id>` after it. |
+
+The same page can be routed at two paths with two sets of links, as a staff
+page and as a customer page. "Integration" shows both.
 
 Each list page reads one page of issues from the database, `pageSize` at
 most, the last active first. The filters and the page number are in the
-page's address. The filter form of the `issues` page is a GET form, so the
-browser requests the filtered list without running any script.
+page's address. Each filter, tab and page link is a query such as
+`?state=closed&page=2`, which the browser opens on the path it is on, so
+those links need no path. The filter form of the `issues` page is a GET
+form with no path, so the browser requests the filtered list without
+running any script.
 
 The pages are laid out in one column 820px wide. Each page's heading is an
 `@elements/ui` `PageHeader`. The filters of the `issues` page are a
@@ -776,7 +877,8 @@ of facts, and the comments are cards, so neither is a table in a
 `./templates/*` exports three parts an app can use in a page of its own:
 `body` (`<Body markdown>`, the safe Markdown renderer), `status-steps`
 (`<StatusSteps steps>`, with `statusSteps(status, closeReason)` from
-`./models`) and `issue-list` (`<IssueList rows>`).
+`./models`) and `issue-list` (`<IssueList rows issue>`, where `issue` is
+the app's function from an issue's number to the address of its page).
 
 ## Emails
 
@@ -788,13 +890,15 @@ sends no email and builds no HTML string.
 
 | Folder | Tag | Data type | Data function | The hook an app sends it from |
 |---|---|---|---|---|
-| `issue-received` | `<IssueReceivedBody>` | `IssueReceivedData` | `issueReceivedData(issue)` | `onOpened` |
-| `issue-status-changed` | `<IssueStatusChangedBody>` | `IssueStatusChangedData` | `issueStatusChangedData(issue, from)` | `onStatusChanged` |
+| `issue-received` | `<IssueReceivedBody>` | `IssueReceivedData` | `issueReceivedData(issue, url)` | `onOpened` |
+| `issue-status-changed` | `<IssueStatusChangedBody>` | `IssueStatusChangedData` | `issueStatusChangedData(issue, from, url)` | `onStatusChanged` |
 
 Both data types have `to`, `submitterUserId`, `name`, `subject`, `number`,
-`title` and `url`. `url` is the address of the issue's page, the tracking
-link, from the `siteUrl` and `path` options. For a submitter with no
-account it ends with `?key=<key>` when the `trackingSecret` option is set.
+`title` and `url`. `url` is the full address of the issue's page, and it is
+the one link in the body. The app builds it and passes it to the data
+function: `getAppUrl()`, the path the app routes the issue's page at, the
+number, and `trackingQuery(issue)`, which is `?key=<key>` for a submitter
+with no account when the `trackingSecret` option is set.
 `to` is the address the
 submitter gave. It is `null` when the submitter is a signed-in user, and
 the app then reads the address of `submitterUserId` from its own users.
@@ -815,7 +919,8 @@ is set, because the link carries the issue's tracking key. See Privacy.
 
 Another system or an agent submits an issue, reads its status and comments
 on it through three JSON routes. The app mounts the package's router in its
-`index.ts`, at the `apiPath` option, as "Integration" shows.
+`index.ts` at the path it wants, as "Integration" shows. The routes below
+are relative to that path.
 
 Each route calls the `authorize` hook first with `source: "api"` and the
 request, so the app decides how a caller proves who it is, for example
@@ -844,16 +949,21 @@ It answers 201, or 200 when the key was used before:
 ```json
 {
   "number": 128,
-  "url": "https://example.com/issues/128",
   "key": "",
   "status": "open",
-  "created": true
+  "created": true,
+  "trackingUrl": "https://example.com/issues/128"
 }
 ```
 
-`key` in the answer is the issue's tracking key, which `url` then ends
-with. It is `""` when the app set no `trackingSecret` and when the caller
-is a signed-in user. It is not the `key` the request sent.
+`key` in the answer is the issue's tracking key. It is `""` when the app
+set no `trackingSecret` and when the caller is a signed-in user. It is not
+the `key` the request sent.
+
+`trackingUrl` is the full address of the issue's page for its submitter. It
+is in the answer only when the app passes the `trackingUrl` hook, which
+builds the address from the app's own route. The package knows no path, so
+with no hook the answer has the number and the key and no address.
 
 ```bash Terminal
 curl -X POST https://example.com/api/issues \
@@ -883,7 +993,6 @@ Needs `Read`. It answers 200:
   "status": "inProgress",
   "statusName": "In progress",
   "closeReason": null,
-  "url": "https://example.com/issues/128",
   "createdAt": "2026-12-23T17:02:11.000Z",
   "lastActivityAt": "2026-12-23T18:40:03.000Z",
   "commentCount": 2
@@ -954,10 +1063,11 @@ in" with a link to the thread. Neither package imports the other. The app
 connects the two with the board's `references` and `onReferenced` hooks,
 which "Integration" shows.
 
-`referenceFor` returns `{ token: "#128", url, title, state, variant }`, and
-`null` for a private issue the viewer cannot read, so the title of a
+`referenceFor` returns `{ token: "#128", number, title, state, variant }`,
+and `null` for a private issue the viewer cannot read, so the title of a
 private issue is never shown in a thread to someone who could not open the
-issue. `noteMention` takes `{ title, url, byUserId }` and records one event
+issue. It returns no address: the app adds the address of the issue's page
+from its own route before it passes the reference on. `noteMention` takes `{ title, url, byUserId }` and records one event
 for each `url`, however many times the thread is saved. The `url` must
 start with `/` or with `https://`.
 

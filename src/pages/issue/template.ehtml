@@ -1,6 +1,6 @@
 import "./style.css";
 import "../issues/style.css";
-import type { IssueData } from "./index";
+import type { IssueData, IssueLinks } from "./index";
 import type { IssueView, TimelineItem } from "../../view";
 import { Alert } from "@elements/ui/alert";
 import { Avatar } from "@elements/ui/avatar";
@@ -211,10 +211,12 @@ function hasLabel(view: IssueView, labelId: string): boolean {
  * The whole content of the page of one issue: its title and status steps,
  * its text, the timeline of comments and events, the comment box, and for
  * staff the status, assignee, labels and visibility. data is what the
- * page's load function returns.
+ * page's load function returns. links holds the addresses of the issues
+ * page, the labels page and the app's sign-in page.
  */
 <Issue (
   data: IssueData,
+  links: IssueLinks,
   private shown: Shown = { view: data.view },
   private state: PageState = {
     comment: "",
@@ -235,7 +237,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
       class="community-issues-issue-head"
       label={`Issue #${shown.view.number}`}
       title={shown.view.title}
-      backHref={data.path}
+      backHref={links.issues}
       backText="Issues"
     >
       <Badge slot="badge" variant={shown.view.statusTone} dot>{shown.view.statusName}</Badge>
@@ -395,9 +397,8 @@ function hasLabel(view: IssueView, labelId: string): boolean {
         </form>
 
         <p e:else class="community-issues-gate">
-          <a e:if={!data.signedIn && data.signInPath} href={data.signInPath}>Sign in</a>
-          <span e:if={!data.signedIn && data.signInPath}> to add a comment.</span>
-          <span e:if={!data.signedIn && !data.signInPath}>Sign in to add a comment.</span>
+          <a e:if={!data.signedIn} href={links.signIn}>Sign in</a>
+          <span e:if={!data.signedIn}> to add a comment.</span>
           <span e:if={data.signedIn}>You cannot comment on this issue.</span>
         </p>
 
@@ -479,7 +480,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
             <span e:if={shown.view.labels.length === 0} class="community-issues-quiet">None</span>
           </p>
 
-          <a e:if={shown.view.canTriage} class="community-issues-aside-link" href={`${data.path}/labels`}>Manage labels</a>
+          <a e:if={shown.view.canTriage} class="community-issues-aside-link" href={links.labels}>Manage labels</a>
         </div>
 
         <div e:if={shown.view.canTriage} class="community-issues-aside-group">

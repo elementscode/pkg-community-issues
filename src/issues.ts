@@ -1,7 +1,7 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedId, checkedNumber, checkedViewer, isId, typed } from "./checks";
-import { issueUrl, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
-import { KeyedIssue, isTrackingKey, trackingKey, trackingUrl } from "./key";
+import { issuesOptions, reportOpened, reportStatusChanged } from "./configure";
+import { KeyedIssue, isTrackingKey, trackingKey } from "./key";
 import {
   CLOSE_REASONS,
   CloseReason,
@@ -338,7 +338,7 @@ function checkedIssue(input: NewIssue) {
   }
 
   if (submitterUserId !== null && !isId(submitterUserId)) {
-    throw new ValidationError("A submitter needs an id.");
+    throw new ValidationError("A submitter needs an id, a UUID.");
   }
 
   if (submitterUserId === null && submitterEmail === null) {
@@ -411,16 +411,33 @@ export function openIssue(input: NewIssue): Issue {
 }
 
 /**
- * Submits an issue for a program or an agent, and returns its number and
- * the address where its status is shown, which ends with the issue's
- * tracking key when it has one. With a clientKey, a second call
- * with the same key returns the first issue and files nothing, so a caller
- * that sends a submission again after a timeout never files a duplicate.
- * It checks no access.
+ * Submits an issue for a program or an agent, and returns its number, its
+ * status and its tracking key, which is "" for an issue that has none. With
+ * a clientKey, a second call with the same key returns the first issue and
+ * files nothing, so a caller that sends a submission again after a timeout
+ * never files a duplicate. It checks no access.
  *
  * @server
  */
 export function submitIssue(input: NewIssue): SubmittedIssue {
+  const filed = fileIssue(input);
+
+  return submitted(filed.issue, filed.created);
+}
+
+/** The row submitIssue filed or found, and whether it was filed by this call. */
+export interface FiledIssue {
+  issue: Issue;
+  created: boolean;
+}
+
+/**
+ * Files the issue submitIssue is given, or finds the first issue filed
+ * with the same clientKey, and returns the row.
+ *
+ * @server
+ */
+export function fileIssue(input: NewIssue): FiledIssue {
   const clientKey = typed(input.clientKey);
 
   return db.tx(() => {
@@ -436,19 +453,22 @@ export function submitIssue(input: NewIssue): SubmittedIssue {
       `.first();
 
       if (filed) {
-        return submitted(filed, false);
+        return { issue: filed, created: false };
       }
     }
 
-    return submitted(openIssue(input), true);
+    return { issue: openIssue(input), created: true };
   });
 }
 
-/* What submitIssue returns for an issue. */
-function submitted(issue: Issue, created: boolean): SubmittedIssue {
+/**
+ * What submitIssue returns for an issue.
+ *
+ * @server
+ */
+export function submitted(issue: Issue, created: boolean): SubmittedIssue {
   return {
     number: issue.number,
-    url: trackingUrl(issue),
     key: trackingKey(issue),
     status: issue.status,
     created,
@@ -456,9 +476,9 @@ function submitted(issue: Issue, created: boolean): SubmittedIssue {
 }
 
 /**
- * Where an issue stands: its status, when it last changed and the address
- * of its page. It throws a NotFoundError for an issue the viewer cannot
- * read.
+ * Where an issue stands: its status, when it was opened, when it last
+ * changed and how many comments it has. It throws a NotFoundError for an
+ * issue the viewer cannot read.
  *
  * @server
  */
@@ -471,7 +491,6 @@ export function issueStatus(number: number | string, viewer: Viewer): IssueStatu
     status: issue.status,
     statusName: statusName(issue.status),
     closeReason: issue.closeReason,
-    url: issueUrl(issue.number),
     createdAt: issue.createdAt,
     lastActivityAt: issue.lastActivityAt,
     commentCount: issue.commentCount,
@@ -854,8 +873,9 @@ export function listEvents(number: number | string, viewer: Viewer): IssueEvent[
 }
 
 /**
- * An issue as another package's page shows a mention of it: its title, its
- * status in words and the address of its page. It returns null for a
+ * An issue as another package's page shows a mention of it: its number,
+ * its title and its status in words. The app adds the address of the
+ * issue's page from its own route. It returns null for a
  * number no issue has, and for a private or removed issue the viewer
  * cannot read, so the title of a private issue is never shown to someone
  * who could not open it.
@@ -877,7 +897,7 @@ export function referenceFor(number: number | string, viewer: Viewer): Reference
 
   return {
     token: `#${issue.number}`,
-    url: issueUrl(issue.number),
+    number: issue.number,
     title: issue.title,
     state: statusName(issue.status),
     variant: statusTone(issue.status),

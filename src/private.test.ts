@@ -19,8 +19,7 @@ import {
   setVisibility,
   submitIssue,
 } from "./issues";
-import { issueReceivedData, issueStatusChangedData } from "./emails";
-import { trackingKey } from "./key";
+import { isTrackingKey, trackingKey, trackingQuery } from "./key";
 import { CloseReason, IssueStatus, IssueVisibility, Viewer } from "./models";
 import issueLoad from "./pages/issue";
 import { Issue } from "./pages/issue/template";
@@ -40,7 +39,7 @@ import {
   saveIssue,
   saveIssueLabels,
 } from "./rpc";
-import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, NOBODY, RESPONSE, SAM, STAFF, allowOnly, issue, label, privateIssue, request, response, setUp } from "./test-data";
+import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, ISSUE_LINKS, ISSUES_LINKS, NOBODY, RESPONSE, SAM, STAFF, allowOnly, issue, label, privateIssue, request, response, setUp } from "./test-data";
 import { CommunityIssuesAction } from "./models";
 
 const SECRET = "Refund for order 1042";
@@ -146,7 +145,7 @@ test("private issues", () => {
     equal([mine.open.rows, mine.closed.rows], [[], []]);
     equal([mine.open.total, mine.closed.total], [0, 0]);
     assert(!leaks([list, searched, mine]), "no page's data has the issue");
-    assert(!leaks(new Issues({ data: list }).toHtml()), "the list does not show the issue");
+    assert(!leaks(new Issues({ data: list, links: ISSUES_LINKS }).toHtml()), "the list does not show the issue");
 
     setUp(null);
 
@@ -161,7 +160,7 @@ test("private issues", () => {
     const own = issueLoad(request({ number: String(filed.number) }), RESPONSE);
 
     equal([own.view.title, own.view.visibility], [SECRET, IssueVisibility.Private]);
-    assert(new Issue({ data: own }).toHtml().includes("Private"), "the page marks the issue private");
+    assert(new Issue({ data: own, links: ISSUE_LINKS }).toHtml().includes("Private"), "the page marks the issue private");
     equal(issuesLoad(request(), RESPONSE).rows.map((row) => row.isPrivate), [true]);
     equal(myIssuesLoad(request(), RESPONSE).open.rows.map((row) => row.number), [filed.number]);
 
@@ -277,7 +276,7 @@ test("tracking keys", () => {
     equal([data.key, data.signedIn], [key, false]);
     equal([data.view.canComment, data.view.canEdit, data.view.canClose, data.view.canTriage], [true, false, false, false]);
 
-    const page = new Issue({ data }).toHtml();
+    const page = new Issue({ data, links: ISSUE_LINKS }).toHtml();
 
     assert(page.includes("Add a comment"), "the page has the comment form");
     assert(!page.includes("Close issue"), "the page offers no close");
@@ -384,30 +383,27 @@ test("tracking keys", () => {
     equal(listComments(filed.number, STAFF), []);
   });
 
-  test("the tracking address of a submitter with no account ends with the key, and no other address has one", () => {
-    setUp(null, {}, { ...KEYED, siteUrl: "https://example.com" });
+  test("a submitter with no account gets a key, and no status report or reference has one", () => {
+    setUp(null, {}, KEYED);
 
     const guest = submitIssue({ title: "Order 1042 arrived damaged", submitterEmail: "lee@example.com" });
     const filed = findIssue(guest.number, STAFF);
     const key = trackingKey(filed);
-    const page = `https://example.com/support/${guest.number}`;
 
     assert(/^[A-Za-z0-9_-]{43}$/.test(key), "the key is an HMAC-SHA256 in base64url");
-    equal([guest.url, guest.key], [`${page}?key=${key}`, key]);
-    equal(issueReceivedData(filed).url, `${page}?key=${key}`);
-    equal(issueStatusChangedData(filed, IssueStatus.Open).url, `${page}?key=${key}`);
-    equal(issueStatus(guest.number, STAFF).url, page);
-    equal(referenceFor(guest.number, STAFF)?.url, page);
+    equal(guest.key, key);
+    equal(trackingQuery(filed), `?key=${key}`);
+    equal([isTrackingKey(filed, key), isTrackingKey(filed, `${key}x`)], [true, false]);
+    assert(!JSON.stringify(issueStatus(guest.number, STAFF)).includes(key), "the status report has no key");
+    assert(!JSON.stringify(referenceFor(guest.number, STAFF)).includes(key), "the reference has no key");
 
     const signedIn = submitIssue({ title: "Export to CSV drops the last row", submitterUserId: ADA });
     const own = findIssue(signedIn.number, STAFF);
 
-    equal([signedIn.url, signedIn.key], [`https://example.com/support/${signedIn.number}`, ""]);
-    equal(issueReceivedData(own).url, `https://example.com/support/${signedIn.number}`);
-    equal(trackingKey(own), "");
+    equal([signedIn.key, trackingKey(own), trackingQuery(own)], ["", "", ""]);
 
-    setUp(null, {}, { siteUrl: "https://example.com" });
+    setUp(null);
 
-    equal(issueReceivedData(filed).url, page);
+    equal([trackingKey(filed), trackingQuery(filed)], ["", ""]);
   });
 });

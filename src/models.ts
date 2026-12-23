@@ -202,12 +202,10 @@ export interface NewIssue {
 export interface SubmittedIssue {
   number: number;
 
-  /** The address of the issue's page, where its status is shown. */
-  url: string;
-
   /**
-   * The issue's tracking key, which `url` ends with, or "" when the
-   * submitter is a signed-in user or the app set no trackingSecret.
+   * The issue's tracking key, or "" when the submitter is a signed-in user
+   * or the app set no trackingSecret. The address of the issue's page with
+   * `?key=<key>` after it shows the issue to its submitter.
    */
   key: string;
   status: IssueStatus;
@@ -225,7 +223,6 @@ export interface IssueStatusReport {
   /** The status in words, such as "In progress". */
   statusName: string;
   closeReason: CloseReason | null;
-  url: string;
   createdAt: Date;
 
   /** When the issue was last commented on or changed. */
@@ -253,7 +250,10 @@ export interface IssueReceivedData {
   number: number;
   title: string;
 
-  /** The address of the issue's page, where its status is shown. */
+  /**
+   * The full address of the issue's page, where its status is shown. The
+   * app builds it and gives it to issueReceivedData.
+   */
   url: string;
 }
 
@@ -383,13 +383,14 @@ export interface Mention {
 
 /**
  * An issue as another package's page shows a mention of it. referenceFor
- * returns one, and an app passes it on from the references hook of
- * @elements/community-discuss.
+ * returns one. An app adds the address of the issue's page to it and
+ * passes it on, for example from the references hook of a discussion
+ * package.
  */
 export interface Reference {
   /** The text that names the issue, such as "#12". */
   token: string;
-  url: string;
+  number: number;
   title: string;
 
   /** The status in words, such as "In progress". */

@@ -116,8 +116,8 @@ test("issues", () => {
     equal(countIssues({}, STAFF), { open: 1, closed: 0 });
   });
 
-  test("submitIssue returns the number and the tracking URL, and files one issue for one key", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.com/" });
+  test("submitIssue returns the number, the status and the key, and files one issue for one key", () => {
+    setUp(ADA);
 
     const first = submitIssue({
       title: "Order 1042 arrived damaged",
@@ -128,7 +128,7 @@ test("issues", () => {
 
     equal(first.created, true);
     equal(first.status, IssueStatus.Open);
-    equal(first.url, `https://example.com/support/${first.number}`);
+    equal(Object.keys(first).sort(), ["created", "key", "number", "status"]);
 
     const again = submitIssue({
       title: "Order 1042 arrived damaged, sent again",
@@ -391,7 +391,7 @@ test("issues", () => {
   });
 
   test("issueStatus says where an issue stands", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.com" });
+    setUp(ADA);
 
     const filed = issue();
 
@@ -405,12 +405,11 @@ test("issues", () => {
     equal(report.status, IssueStatus.WaitingOnCustomer);
     equal(report.statusName, "Waiting on customer");
     equal(report.closeReason, null);
-    equal(report.url, `https://example.com/support/${filed.number}`);
     equal(report.commentCount, 1);
     assert(report.lastActivityAt >= report.createdAt, "the last activity is not before the issue");
   });
 
-  test("referenceFor gives the title, the status and the address of an issue the viewer can read", () => {
+  test("referenceFor gives the number, the title and the status of an issue the viewer can read", () => {
     setUp();
 
     const filed = issue();
@@ -420,7 +419,7 @@ test("issues", () => {
 
     equal(referenceFor(filed.number, NOBODY), {
       token: `#${filed.number}`,
-      url: `/support/${filed.number}`,
+      number: filed.number,
       title: filed.title,
       state: "Resolved",
       variant: "accent",

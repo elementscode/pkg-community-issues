@@ -7,12 +7,12 @@ import { CloseReason, Issue, IssueReceivedData, IssueStatus, IssueStatusChangedD
 import { ADA, STAFF, issue, setUp } from "./test-data";
 
 test("emails", () => {
-  test("the received email of a signed-in submitter names the user and has the tracking address", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.com/" });
+  test("the received email of a signed-in submitter names the user and has the address the app gave", () => {
+    setUp(ADA);
 
     const filed = issue("Export to CSV drops the last row");
 
-    equal(issueReceivedData(filed), {
+    equal(issueReceivedData(filed, `https://example.com/support/${filed.number}`), {
       to: null,
       submitterUserId: ADA,
       name: null,
@@ -32,10 +32,10 @@ test("emails", () => {
       submitterEmail: "Lee@Example.com",
     });
 
-    const data = issueReceivedData(filed);
+    const data = issueReceivedData(filed, "https://example.com/an-address");
 
     equal([data.to, data.submitterUserId, data.name], ["lee@example.com", null, "Lee Wong"]);
-    equal(data.url, `/support/${filed.number}`);
+    equal(data.url, "https://example.com/an-address");
   });
 
   test("the onOpened hook is given the issue the received email is made from", () => {
@@ -43,7 +43,7 @@ test("emails", () => {
 
     setUp(ADA, {
       onOpened: async (opened: Issue) => {
-        received.push(issueReceivedData(opened));
+        received.push(issueReceivedData(opened, `https://example.com/support/${opened.number}`));
       },
     });
 
@@ -57,7 +57,7 @@ test("emails", () => {
 
     setUp(ADA, {
       onStatusChanged: async (changedIssue: Issue, from: IssueStatus) => {
-        changed.push(issueStatusChangedData(changedIssue, from));
+        changed.push(issueStatusChangedData(changedIssue, from, `https://example.com/support/${changedIssue.number}`));
       },
     });
 
@@ -73,20 +73,20 @@ test("emails", () => {
 
     equal(changed[1].subject, `Issue #${filed.number} is now closed: Typo on the pricing page`);
     equal([changed[1].to, changed[1].submitterUserId], [null, ADA]);
-    equal(changed[1].url, `/support/${filed.number}`);
+    equal(changed[1].url, `https://example.com/support/${filed.number}`);
   });
 
-  test("each body has the link to the issue's page and no html tag of its own", () => {
-    setUp(ADA, {}, { siteUrl: "https://example.com" });
+  test("each body links only to the address the app gave and has no html tag of its own", () => {
+    setUp(ADA);
 
     const filed = issue("Typo on the pricing page");
     const url = `https://example.com/support/${filed.number}`;
-    const received = new IssueReceivedBody({ data: issueReceivedData(filed) }).toHtml();
+    const received = new IssueReceivedBody({ data: issueReceivedData(filed, url) }).toHtml();
     const closed = closeIssue(filed.number, CloseReason.Duplicate, STAFF);
-    const changed = new IssueStatusChangedBody({ data: issueStatusChangedData(closed, IssueStatus.Open) }).toHtml();
+    const changed = new IssueStatusChangedBody({ data: issueStatusChangedData(closed, IssueStatus.Open, url) }).toHtml();
 
     for (const body of [received, changed]) {
-      assert(body.includes(`href="${url}"`) || body.includes(`href='${url}'`), "the body links to the issue");
+      equal([...body.matchAll(/href=['"]([^'"]*)['"]/g)].map((match) => match[1]), [url], "the one link is the app's");
       assert(!body.includes("<html"), "the app's template holds the html tag");
     }
 

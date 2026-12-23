@@ -1,6 +1,6 @@
 import "../issues/style.css";
 import "./style.css";
-import type { LabelsData } from "./index";
+import type { LabelsData, LabelsLinks } from "./index";
 import { flush } from "@elements/app";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
@@ -126,10 +126,12 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
 /**
  * The whole content of the labels page: every label with the number of
  * issues that have it, and a form that adds or changes one. data is what
- * the page's load function returns.
+ * the page's load function returns. links holds the address of the issues
+ * page.
  */
 <Labels (
   data: LabelsData,
+  links: LabelsLinks,
   private shown: Shown = { labels: data.labels },
   private form: LabelForm = {
     id: "",
@@ -144,7 +146,7 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
     <PageHeader
       title={data.title}
       description="Labels sort issues by kind or by area. Each takes its color from the app's theme."
-      backHref={data.path}
+      backHref={links.issues}
       backText="Issues"
     />
 
@@ -200,7 +202,7 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
               </TableCell>
               <TableCell>{label.description ?? ""}</TableCell>
               <TableCell align="end">
-                <a class="community-issues-label-uses" href={`${data.path}?label=${label.id}`}>
+                <a class="community-issues-label-uses" href={`${links.issues}?label=${label.id}`}>
                   {issuesText(label.issueCount)}
                 </a>
               </TableCell>

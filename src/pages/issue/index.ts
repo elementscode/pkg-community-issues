@@ -1,21 +1,28 @@
 import { Request, Response } from "@elements/app";
-import { authorize, issuesOptions, viewerOf } from "../../configure";
+import { authorize, viewerOf } from "../../configure";
 import { issueIdForKey } from "../../issues";
 import { listLabels } from "../../labels";
 import { Assignee, CommunityIssuesAction } from "../../models";
 import { IssueView, LabelView, assigneesFor, issueView } from "../../view";
 
+/** The links of the page of one issue. The app's page passes them to `<Issue>`. */
+export interface IssueLinks {
+  /** The issues page, for the link back. */
+  issues: string;
+
+  /** The labels page. Only staff are shown the link. */
+  labels: string;
+
+  /** The page where a visitor signs in. A signed-out visitor who cannot comment is shown the link. */
+  signIn: string;
+}
+
 /**
  * What the page of one issue shows. title is the page's title, for the
- * app's <title>. path is the issues path from the app's config, and the
- * links in the page start with it.
+ * app's <title>.
  */
 export interface IssueData {
   title: string;
-  path: string;
-
-  /** Where a signed-out visitor signs in, or "" when the app set none. */
-  signInPath: string;
   signedIn: boolean;
 
   /**
@@ -35,8 +42,8 @@ export interface IssueData {
 }
 
 /**
- * Loads the page of the issue whose number is `req.params.number`. An app
- * routes it at `<path>/:number`. It throws a NotFoundError when no issue
+ * Loads the page of the issue whose number is `req.params.number`, so an
+ * app's route for it has a `:number` parameter. It throws a NotFoundError when no issue
  * has the number, and when the issue is private or removed and the viewer
  * is neither its submitter nor staff. A viewer whose address has the
  * issue's tracking key in `req.query.key` reads the issue as its submitter
@@ -51,13 +58,10 @@ export default function load(req: Request, res: Response): IssueData {
   const keyIssueId = issueIdForKey(req.params?.number, req.query?.key);
   const about = keyIssueId === undefined ? read : { ...read, keyIssueId };
   const viewer = viewerOf(about);
-  const options = issuesOptions();
   const view = issueView(req.params?.number, about);
 
   return {
     title: `${view.title} · Issue #${view.number}`,
-    path: options.path,
-    signInPath: options.signInPath,
     signedIn: viewer.userId !== null,
     key: keyIssueId === undefined ? "" : String(req.query.key),
     view,

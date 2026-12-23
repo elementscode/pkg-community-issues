@@ -1,8 +1,8 @@
 import { Request, Response } from "@elements/app";
 import { typed } from "./checks";
 import { commentOn } from "./comments";
-import { authorize, viewerOf } from "./configure";
-import { issueStatus, submitIssue } from "./issues";
+import { authorize, trackingUrlOf, viewerOf } from "./configure";
+import { fileIssue, issueStatus, submitted } from "./issues";
 import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, CommunityIssuesAction, SubmittedIssue } from "./models";
 
 /* The handlers of the JSON routes. Another system or an agent calls them.
@@ -66,17 +66,28 @@ function objectBody<T>(req: Request): Partial<T> {
   return body !== null && typeof body === "object" ? body : {};
 }
 
+/** What `POST /issues` answers. */
+export interface SubmitReceipt extends SubmittedIssue {
+  /**
+   * The full address of the issue's page for its submitter, from the app's
+   * trackingUrl hook. It is left out when the app passed no hook.
+   */
+  trackingUrl?: string;
+}
+
 /**
- * `POST /issues`: submits an issue. It answers 201 with the number and the
- * tracking URL, or 200 with the first issue when the key was used before.
+ * `POST /issues`: submits an issue. It answers 201 with the number, the
+ * status and the tracking key, or 200 with the first issue when the key
+ * was used before. With a trackingUrl hook the answer also has the address
+ * the hook returns.
  *
  * @server
  */
-export function submit(req: Request, res: Response): SubmittedIssue {
+export function submit(req: Request, res: Response): SubmitReceipt {
   const about = authorize(CommunityIssuesAction.Create, { source: IssueSource.Api, request: req });
   const body = objectBody<SubmitBody>(req);
 
-  const submitted = submitIssue({
+  const filed = fileIssue({
     title: String(body.title ?? ""),
     body: typeof body.body === "string" ? body.body : "",
     visibility: body.visibility,
@@ -87,9 +98,16 @@ export function submit(req: Request, res: Response): SubmittedIssue {
     clientKey: typed(body.key),
   });
 
-  res.status(submitted.created ? 201 : 200);
+  const receipt: SubmitReceipt = submitted(filed.issue, filed.created);
+  const trackingUrl = trackingUrlOf(filed.issue);
 
-  return submitted;
+  if (trackingUrl !== undefined) {
+    receipt.trackingUrl = trackingUrl;
+  }
+
+  res.status(filed.created ? 201 : 200);
+
+  return receipt;
 }
 
 /**

@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "#crypto";
-import { issueUrl, issuesOptions } from "./configure";
+import { issuesOptions } from "./configure";
 import { Issue } from "./models";
 
 /* The tracking key of an issue lets a submitter with no account open their
-   issue's page. It is in the link the submitter is emailed, and whoever
-   holds the link reads the issue as its submitter. */
+   issue's page. The app puts it in the link it emails the submitter, and
+   whoever holds the link reads the issue as its submitter. */
 
 /** What a tracking key is made from and checked against. */
 export type KeyedIssue = Pick<Issue, "id" | "number" | "submitterUserId">;
@@ -51,14 +51,15 @@ export function isTrackingKey(issue: KeyedIssue, key: unknown): boolean {
 }
 
 /**
- * The tracking URL of an issue: the address of its page, ending with
- * `?key=<key>` when the issue has a tracking key. It goes only to the
- * submitter, in what submitIssue returns and in the emails.
+ * What the address of an issue's page ends with for its submitter:
+ * `?key=<key>` when the issue has a tracking key, and "" when it has none.
+ * An app writes it after its own address of the issue's page, in the link
+ * it emails the submitter. It goes only to the submitter.
  *
  * @server
  */
-export function trackingUrl(issue: KeyedIssue): string {
+export function trackingQuery(issue: KeyedIssue): string {
   const key = trackingKey(issue);
 
-  return key === "" ? issueUrl(issue.number) : `${issueUrl(issue.number)}?key=${key}`;
+  return key === "" ? "" : `?key=${key}`;
 }

@@ -4,7 +4,8 @@ import { comment, status, submit } from "./api";
 /**
  * The JSON routes another system or an agent calls. The package has no
  * HTML route: an app writes those pages itself around the package's
- * templates. The app mounts this router at its `apiPath` option:
+ * templates. Every route here is relative to the path the app mounts the
+ * router at in its index.ts:
  *
  *   import { router as issuesRouter } from "@elements/community-issues/router";
  *

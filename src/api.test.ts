@@ -2,12 +2,13 @@ import { NotFoundError, ValidationError, test, assert, equal, throws } from "@el
 import { comment, status, submit } from "./api";
 import { listComments } from "./comments";
 import { countIssues, findIssue, setStatus } from "./issues";
-import { IssueSource, IssueStatus, IssueVisibility } from "./models";
+import { trackingQuery } from "./key";
+import { Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
 import { ADA, STAFF, issue, request, response, setUp } from "./test-data";
 
 test("JSON routes", () => {
-  test("POST /issues files an issue for a name and an email and answers 201 with the number and the URL", () => {
-    setUp(null, {}, { siteUrl: "https://example.com", defaultVisibility: IssueVisibility.Private });
+  test("POST /issues files an issue for a name and an email and answers 201 with the number and no address", () => {
+    setUp(null, {}, { defaultVisibility: IssueVisibility.Private });
 
     const res = response();
 
@@ -23,7 +24,6 @@ test("JSON routes", () => {
     equal(res.statusCode, 201);
     equal(answered, {
       number: answered.number,
-      url: `https://example.com/support/${answered.number}`,
       key: "",
       status: IssueStatus.Open,
       created: true,
@@ -34,6 +34,28 @@ test("JSON routes", () => {
     equal([filed.title, filed.body], ["Order 1042 arrived damaged", "The box was **crushed**."]);
     equal([filed.submitterUserId, filed.submitterName, filed.submitterEmail], [null, "Lee Wong", "lee@example.com"]);
     equal([filed.source, filed.visibility, filed.clientKey], [IssueSource.Agent, IssueVisibility.Private, "order-1042-damaged"]);
+  });
+
+  test("POST /issues answers with the address the app's trackingUrl hook builds, for a new issue and a key sent again", () => {
+    const secret = "a secret only the test knows";
+
+    setUp(null, {
+      trackingUrl: async (filed: Issue) => `https://app.example/help/${filed.number}${trackingQuery(filed)}`,
+    }, { trackingSecret: secret });
+
+    const body = { title: "Order 1042 arrived damaged", email: "lee@example.com", key: "order-1042-damaged" };
+    const first = submit(request({}, {}, body), response());
+    const again = submit(request({}, {}, body), response());
+
+    assert(first.key !== "", "an issue of a submitter with no account has a key");
+    equal(first.trackingUrl, `https://app.example/help/${first.number}?key=${first.key}`);
+    equal(again, { ...first, created: false });
+
+    setUp(ADA, { trackingUrl: (filed: Issue) => `https://app.example/help/${filed.number}${trackingQuery(filed)}` });
+
+    const own = submit(request({}, {}, { title: "From my account" }), response());
+
+    equal([own.key, own.trackingUrl], ["", `https://app.example/help/${own.number}`]);
   });
 
   test("POST /issues with a key that was used answers 200 with the first issue and files nothing", () => {
@@ -70,7 +92,7 @@ test("JSON routes", () => {
   });
 
   test("GET /issues/:number answers where the issue stands", () => {
-    setUp(null, {}, { siteUrl: "https://example.com" });
+    setUp(null);
 
     const filed = issue();
 
@@ -81,7 +103,6 @@ test("JSON routes", () => {
     equal(answered.number, filed.number);
     equal(answered.title, filed.title);
     equal([answered.status, answered.statusName, answered.closeReason], [IssueStatus.InProgress, "In progress", null]);
-    equal(answered.url, `https://example.com/support/${filed.number}`);
     equal(answered.commentCount, 0);
 
     // The handler answers dates. The route sends each one to a JSON caller
@@ -98,7 +119,6 @@ test("JSON routes", () => {
       "status",
       "statusName",
       "title",
-      "url",
     ]);
 
     for (const number of ["999999", "abc", ""]) {

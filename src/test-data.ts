@@ -3,6 +3,11 @@ import { IssuesHooks, IssuesOptions, configure } from "./configure";
 import { openIssue } from "./issues";
 import { saveLabel } from "./labels";
 import { Issue, IssueVisibility, CommunityIssuesAction, Label, LabelColor, NewIssue, Person, Viewer } from "./models";
+import type { IssueLinks } from "./pages/issue";
+import type { IssuesLinks } from "./pages/issues";
+import type { LabelsLinks } from "./pages/labels";
+import type { MyIssuesLinks } from "./pages/my-issues";
+import type { NewIssueLinks } from "./pages/new-issue";
 
 /* Invented people for the tests. The ids are fixed so a test can name
    them. Ada and Ben are customers, and Sam is staff. */
@@ -27,6 +32,38 @@ export const BEN_VIEWER: Viewer = { userId: BEN, staff: false };
 export const STAFF: Viewer = { userId: SAM, staff: true };
 
 export const NOBODY: Viewer = { userId: null, staff: false };
+
+/* The links a test passes to each page. No address here is one the package
+   could have written itself, so a test that finds any other address in a
+   page has found a link the package built. */
+export const ISSUES_LINKS: IssuesLinks = {
+  issue: (number: number) => `/desk/i-${number}`,
+  newIssue: "/desk/file",
+  myIssues: "/desk/own",
+  labels: "/desk/tags",
+};
+
+export const ISSUE_LINKS: IssueLinks = {
+  issues: "/desk/all",
+  labels: "/desk/tags",
+  signIn: "/enter",
+};
+
+export const MY_ISSUES_LINKS: MyIssuesLinks = {
+  issues: "/desk/all",
+  issue: (number: number) => `/desk/i-${number}`,
+  newIssue: "/desk/file",
+  signIn: "/enter",
+};
+
+export const NEW_ISSUE_LINKS: NewIssueLinks = {
+  issues: "/desk/all",
+  issue: (number: number) => `/desk/i-${number}`,
+};
+
+export const LABELS_LINKS: LabelsLinks = {
+  issues: "/desk/all",
+};
 
 /** A response that keeps the status a handler set. */
 export interface FakeResponse {
@@ -65,7 +102,7 @@ export function request(
  * replaces hooks.
  */
 export function setUp(userId: string | null = ADA, fns: IssuesHooks = {}, opts: IssuesOptions = {}): void {
-  configure({ path: "/support", ...opts }, {
+  configure(opts, {
     authorize: (action) => {
       if (action === CommunityIssuesAction.Triage && userId !== SAM) {
         throw new ForbiddenError("refused Triage");

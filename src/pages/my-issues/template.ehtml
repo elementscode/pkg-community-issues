@@ -1,13 +1,14 @@
 import "../issues/style.css";
 import "./style.css";
-import type { MyIssuesData } from "./index";
+import type { MyIssuesData, MyIssuesLinks } from "./index";
 import { ButtonLink } from "@elements/ui/button";
 import { PageHeader } from "@elements/ui/page-header";
 import { Pagination } from "@elements/ui/pagination";
 import { IssueList } from "../../templates/issue-list";
 
-/* The address of the page with a page number for each of its two lists. */
-function mineUrl(path: string, page: number, closedPage: number): string {
+/* The query of the page with a page number for each of its two lists. It
+   always starts with "?", so a link to it opens the page the browser is on. */
+function mineQuery(page: number, closedPage: number): string {
   const query: string[] = [];
 
   if (page > 1) {
@@ -18,36 +19,36 @@ function mineUrl(path: string, page: number, closedPage: number): string {
     query.push(`closedPage=${closedPage}`);
   }
 
-  return query.length === 0 ? `${path}/mine` : `${path}/mine?${query.join("&")}`;
+  return `?${query.join("&")}`;
 }
 
 /**
  * The content of the My issues page: the issues the current user
  * submitted, the open ones first, each with its status and when it last
  * changed. Each list shows one page of its issues. data is what the page's
- * load function returns.
+ * load function returns. links holds the addresses of the app's other
+ * issue pages and of its sign-in page.
  */
-<MyIssues (data: MyIssuesData)>
+<MyIssues (data: MyIssuesData, links: MyIssuesLinks)>
   <div class="community-issues-page">
     <PageHeader
       title={data.title}
       description="The issues you submitted, with where each one stands."
-      backHref={data.path}
+      backHref={links.issues}
       backText="Issues"
     >
-      <ButtonLink e:if={data.canCreate} slot="actions" href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+      <ButtonLink e:if={data.canCreate} slot="actions" href={links.newIssue} variant="primary">New issue</ButtonLink>
     </PageHeader>
 
     <p e:if={!data.signedIn} class="community-issues-gate">
-      <a e:if={data.signInPath} href={data.signInPath}>Sign in</a>
-      <span e:if={data.signInPath}> to see the issues you submitted.</span>
-      <span e:if={!data.signInPath}>Sign in to see the issues you submitted.</span>
+      <a href={links.signIn}>Sign in</a>
+      <span> to see the issues you submitted.</span>
     </p>
 
     <div e:if={data.signedIn} class="community-issues-mine">
       <section id="community-issues-mine-open" class="community-issues-mine-list">
         <h2 class="community-issues-mine-title">Open <span class="community-issues-count">{data.open.total}</span></h2>
-        <IssueList e:if={data.open.total > 0} rows={data.open.rows} updated />
+        <IssueList e:if={data.open.total > 0} rows={data.open.rows} issue={links.issue} updated />
         <p e:else class="community-issues-empty">You have no open issues.</p>
 
         <Pagination
@@ -55,20 +56,20 @@ function mineUrl(path: string, page: number, closedPage: number): string {
           class="community-issues-pager"
           page={data.open.page}
           total={data.open.pageCount}
-          href={(page: number) => `${mineUrl(data.path, page, data.closed.page)}#community-issues-mine-open`}
+          href={(page: number) => `${mineQuery(page, data.closed.page)}#community-issues-mine-open`}
         />
       </section>
 
       <section e:if={data.closed.total > 0} id="community-issues-mine-closed" class="community-issues-mine-list">
         <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.total}</span></h2>
-        <IssueList rows={data.closed.rows} updated />
+        <IssueList rows={data.closed.rows} issue={links.issue} updated />
 
         <Pagination
           e:if={data.closed.pageCount > 1}
           class="community-issues-pager"
           page={data.closed.page}
           total={data.closed.pageCount}
-          href={(page: number) => `${mineUrl(data.path, data.open.page, page)}#community-issues-mine-closed`}
+          href={(page: number) => `${mineQuery(data.open.page, page)}#community-issues-mine-closed`}
         />
       </section>
     </div>

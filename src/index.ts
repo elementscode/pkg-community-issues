@@ -23,3 +23,4 @@ export {
 export { commentOn, editComment, listComments, removeComment, restoreComment } from "./comments";
 export { deleteLabel, listLabels, saveLabel } from "./labels";
 export { issueReceivedData, issueStatusChangedData } from "./emails";
+export { isTrackingKey, trackingKey, trackingQuery } from "./key";

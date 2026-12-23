@@ -14,16 +14,27 @@ export interface MyIssuesList {
   pageCount: number;
 }
 
+/** The links of the My issues page. The app's page passes them to `<MyIssues>`. */
+export interface MyIssuesLinks {
+  /** The issues page, for the link back. */
+  issues: string;
+
+  /** The page of the issue with a number. Each row's title links to it. */
+  issue: (number: number) => string;
+
+  /** The new issue page. A person who may submit is shown the link. */
+  newIssue: string;
+
+  /** The page where a visitor signs in. A signed-out visitor is shown the link. */
+  signIn: string;
+}
+
 /**
  * What the My issues page shows. title is the page's title, for the app's
- * <title>. path is the issues path from the app's config.
+ * <title>.
  */
 export interface MyIssuesData {
   title: string;
-  path: string;
-
-  /** Where a signed-out visitor signs in, or "" when the app set none. */
-  signInPath: string;
   signedIn: boolean;
 
   /** The issues the current user submitted that are not resolved or closed, the last updated first. */
@@ -56,8 +67,7 @@ function pageOf(userId: string, open: boolean, total: number, asked: unknown): M
  * Loads the My issues page: the issues the current user submitted, public
  * and private, with the status of each and when it last changed. The open
  * list shows the page the address's `page` names, and the resolved and
- * closed list the page its `closedPage` names. An app routes it at
- * `<path>/mine`. With nobody signed in both lists are empty and the page
+ * closed list the page its `closedPage` names. With nobody signed in both lists are empty and the page
  * asks the visitor to sign in. It has a route's signature, so an app's
  * route passes its own req and res.
  *
@@ -65,7 +75,6 @@ function pageOf(userId: string, open: boolean, total: number, asked: unknown): M
  */
 export default function load(req: Request, res: Response): MyIssuesData {
   const about = authorize(CommunityIssuesAction.Read);
-  const options = issuesOptions();
   const query = req.query ?? {};
 
   let open: MyIssuesList = { rows: [], total: 0, page: 1, pageCount: 1 };
@@ -80,8 +89,6 @@ export default function load(req: Request, res: Response): MyIssuesData {
 
   return {
     title: "My issues",
-    path: options.path,
-    signInPath: options.signInPath,
     signedIn: about.userId !== null,
     open,
     closed,

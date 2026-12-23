@@ -24,14 +24,27 @@ export interface IssuesFilter {
   q: string;
 }
 
+/** The links of the issues page. The app's page passes them to `<Issues>`. */
+export interface IssuesLinks {
+  /** The page of the issue with a number. Each row's title links to it. */
+  issue: (number: number) => string;
+
+  /** The new issue page. A person who may submit is shown the link. */
+  newIssue: string;
+
+  /** The My issues page. A signed-in person is shown the link. */
+  myIssues: string;
+
+  /** The labels page. Only staff are shown the link. */
+  labels: string;
+}
+
 /**
  * What the issues page shows. title is the page's title, for the app's
- * <title>. path is the issues path from the app's config, and the links in
- * the page start with it.
+ * <title>.
  */
 export interface IssuesData {
   title: string;
-  path: string;
   filter: IssuesFilter;
 
   /** How many issues pass the filters, open and closed, for the two tabs. */
@@ -66,7 +79,7 @@ function userFilter(value: string, userId: string | null): string | undefined {
 /**
  * Loads the issues page: the issues the viewer can read, the last active
  * first, filtered by the address's `state`, `label`, `assignee`, `author`
- * and `q`, a page of them at `page`. An app routes it at `<path>`. It has a
+ * and `q`, a page of them at `page`. It has a
  * route's signature, so an app's route passes its own req and res.
  *
  * @server
@@ -114,7 +127,6 @@ export default function load(req: Request, res: Response): IssuesData {
 
   return {
     title: "Issues",
-    path: options.path,
     filter: asked,
     counts,
     rows: issueRows(issues),

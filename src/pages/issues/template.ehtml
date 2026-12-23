@@ -1,5 +1,5 @@
 import "./style.css";
-import type { IssuesData, IssuesFilter } from "./index";
+import type { IssuesData, IssuesFilter, IssuesLinks } from "./index";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
@@ -15,8 +15,12 @@ interface Choice {
   label: string;
 }
 
-/** The address of the issues page with filters and a page number in it. */
-export function listUrl(path: string, filter: IssuesFilter, page: number = 1): string {
+/**
+ * The query of the issues page with filters and a page number in it, such
+ * as "?state=closed&page=2". It always starts with "?", so a link to it
+ * opens the page the browser is on with only these filters.
+ */
+export function listQuery(filter: IssuesFilter, page: number = 1): string {
   const query: string[] = [];
 
   if (filter.state === "closed") {
@@ -43,15 +47,15 @@ export function listUrl(path: string, filter: IssuesFilter, page: number = 1): s
     query.push(`page=${page}`);
   }
 
-  return query.length === 0 ? path : `${path}?${query.join("&")}`;
+  return `?${query.join("&")}`;
 }
 
 /* The id of the search form over the list. A search, a filter, a tab and a
    page link end with it, so the page they load opens at the list. */
 const LIST_ID = "community-issues-list";
 
-function listHref(path: string, filter: IssuesFilter, page: number = 1): string {
-  return `${listUrl(path, filter, page)}#${LIST_ID}`;
+function listHref(filter: IssuesFilter, page: number = 1): string {
+  return `${listQuery(filter, page)}#${LIST_ID}`;
 }
 
 /** What is typed and chosen in the search form and not yet applied. */
@@ -104,11 +108,13 @@ function onChoose(e: Event): void {
  * The content of the issues page: the heading, the search and the filters,
  * the Open and Closed tabs with their counts, the list and the links to
  * the other pages of the list. data is what the page's load function
- * returns. The filter form is a GET form, so the filters and the page
- * number are in the page's address.
+ * returns. links holds the addresses of the app's other issue pages. The
+ * filter form is a GET form with no path, so the filters and the page
+ * number are in the address of the page the browser is on.
  */
 <Issues (
   data: IssuesData,
+  links: IssuesLinks,
   private pending: PendingFilter = pendingOf(data.filter),
 )>
   <div class="community-issues-page">
@@ -116,14 +122,14 @@ function onChoose(e: Event): void {
       title={data.title}
       description="Report a problem, ask for help, and follow each issue to its answer."
     >
-      <ButtonLink e:if={data.signedIn} slot="actions" href={`${data.path}/mine`} variant="ghost">My issues</ButtonLink>
-      <ButtonLink e:if={data.canTriage} slot="actions" href={`${data.path}/labels`} variant="ghost">Labels</ButtonLink>
-      <ButtonLink e:if={data.canCreate} slot="actions" href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+      <ButtonLink e:if={data.signedIn} slot="actions" href={links.myIssues} variant="ghost">My issues</ButtonLink>
+      <ButtonLink e:if={data.canTriage} slot="actions" href={links.labels} variant="ghost">Labels</ButtonLink>
+      <ButtonLink e:if={data.canCreate} slot="actions" href={links.newIssue} variant="primary">New issue</ButtonLink>
     </PageHeader>
 
     <ToolbarForm
       id={LIST_ID}
-      action={`${data.path}#${LIST_ID}`}
+      action={`#${LIST_ID}`}
       label="Search issues"
       class="community-issues-filters"
     >
@@ -161,10 +167,10 @@ function onChoose(e: Event): void {
     <Tabs value={data.filter.state}>
       <div class="community-issues-tabs">
         <TabsList label="State">
-          <TabsTriggerLink value="open" href={listHref(data.path, { ...data.filter, state: "open" })}>
+          <TabsTriggerLink value="open" href={listHref({ ...data.filter, state: "open" })}>
             Open <span class="community-issues-count">{data.counts.open}</span>
           </TabsTriggerLink>
-          <TabsTriggerLink value="closed" href={listHref(data.path, { ...data.filter, state: "closed" })}>
+          <TabsTriggerLink value="closed" href={listHref({ ...data.filter, state: "closed" })}>
             Closed <span class="community-issues-count">{data.counts.closed}</span>
           </TabsTriggerLink>
         </TabsList>
@@ -172,14 +178,14 @@ function onChoose(e: Event): void {
         <a
           e:if={isFiltered(data.filter)}
           class="community-issues-clear"
-          href={listHref(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
+          href={listHref({ state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
         >
           Clear filters
         </a>
       </div>
     </Tabs>
 
-    <IssueList e:if={data.rows.length > 0} rows={data.rows} />
+    <IssueList e:if={data.rows.length > 0} rows={data.rows} issue={links.issue} />
     <p e:else class="community-issues-empty">{emptyText(data)}</p>
 
     <Pagination
@@ -187,7 +193,7 @@ function onChoose(e: Event): void {
       class="community-issues-pager"
       page={data.page}
       total={data.pageCount}
-      href={(page: number) => listHref(data.path, data.filter, page)}
+      href={(page: number) => listHref(data.filter, page)}
     />
   </div>
 </Issues>

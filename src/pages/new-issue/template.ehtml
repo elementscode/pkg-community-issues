@@ -1,6 +1,6 @@
 import "../issues/style.css";
 import "./style.css";
-import type { NewIssueData } from "./index";
+import type { NewIssueData, NewIssueLinks } from "./index";
 import { redirect } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
@@ -31,7 +31,7 @@ const VISIBILITY_CHOICES = [
 /* Submits the form and opens the new issue, with its tracking key in the
    address when it has one, so a submitter with no account can read it. The
    button is no longer saving when the browser leaves. */
-async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void> {
+async function onSubmit(links: NewIssueLinks, form: IssueFormState): Promise<void> {
   if (form.saving) {
     return;
   }
@@ -48,7 +48,7 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
       email: form.email,
     });
 
-    const page = `${data.path}/${submitted.number}`;
+    const page = links.issue(submitted.number);
 
     form.saving = false;
     redirect(submitted.key === "" ? page : `${page}?key=${submitted.key}`);
@@ -60,10 +60,12 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
 
 /**
  * The whole content of the new issue page: the form. data is what the
- * page's load function returns.
+ * page's load function returns. links holds the address of the issues page
+ * and of the page of one issue.
  */
 <NewIssue (
   data: NewIssueData,
+  links: NewIssueLinks,
   private form: IssueFormState = {
     title: "",
     body: "",
@@ -78,11 +80,11 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
     <PageHeader
       title={data.title}
       description="Say what happened and what you expected. You can follow the status on the issue's page."
-      backHref={data.path}
+      backHref={links.issues}
       backText="Issues"
     />
 
-    <form class="community-issues-new" onsubmit={() => onSubmit(data, form)}>
+    <form class="community-issues-new" onsubmit={() => onSubmit(links, form)}>
       <FormSection class="community-issues-new-fields">
         <FormRow e:if={!data.signedIn}>
           <Field label="Your name">
@@ -111,7 +113,7 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
 
       <FormFooter class="community-issues-new-fields">
         <Button type="submit" variant="primary" loading={form.saving}>Submit issue</Button>
-        <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
+        <ButtonLink href={links.issues} variant="ghost">Cancel</ButtonLink>
       </FormFooter>
     </form>
   </div>

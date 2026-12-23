@@ -15,19 +15,6 @@ import {
  * Plain values from the app's config.jsoc, passed as `config.communityIssues`.
  */
 export interface IssuesOptions {
-  /** The path the app routes the issue pages under. Links in the pages start with it. */
-  path?: string;
-
-  /** The path the app mounts the JSON router at. The README's curl example posts to `<apiPath>/issues`. */
-  apiPath?: string;
-
-  /**
-   * The start of the app's address, such as "https://example.com". The
-   * tracking URL submitIssue returns is `siteUrl + path + "/" + number`.
-   * Left empty, the URL is the path alone.
-   */
-  siteUrl?: string;
-
   /** How many issues a list page shows. */
   pageSize?: number;
 
@@ -37,14 +24,11 @@ export interface IssuesOptions {
    */
   defaultVisibility?: IssueVisibility;
 
-  /** Where a signed-out visitor is sent to sign in. Left empty, the pages show no sign-in link. */
-  signInPath?: string;
-
   /**
-   * The secret that signs tracking keys. With one set, the tracking URL of
-   * an issue whose submitter is a name and an email address ends with
-   * `?key=<key>`, and the issue page shows the issue to whoever opens that
-   * URL. Left empty, there are no keys.
+   * The secret that signs tracking keys. With one set, an issue whose
+   * submitter is a name and an email address has a tracking key, and the
+   * issue page shows the issue to whoever opens it with `?key=<key>` in the
+   * address. Left empty, there are no keys.
    */
   trackingSecret?: string;
 }
@@ -130,15 +114,20 @@ export interface IssuesHooks {
 
   /** Called when an issue is closed, after onStatusChanged, in the same `db.tx()`. */
   onClosed?: (issue: Issue, byUserId: string | null) => unknown;
+
+  /**
+   * The full address of an issue's page for its submitter, which the app
+   * builds from `getAppUrl()`, its own route and `trackingQuery(issue)`.
+   * The JSON route `POST /issues` answers with it as `trackingUrl`, so a
+   * caller outside the app can give the submitter a link. With no hook the
+   * route answers with the number and the key and no address.
+   */
+  trackingUrl?: (issue: Issue) => string | Promise<string>;
 }
 
 const DEFAULTS: Required<IssuesOptions> = {
-  path: "/issues",
-  apiPath: "/api",
-  siteUrl: "",
   pageSize: 25,
   defaultVisibility: IssueVisibility.Public,
-  signInPath: "",
   trackingSecret: "",
 };
 
@@ -392,11 +381,21 @@ export async function reportStatusChangedAsync(
 }
 
 /**
- * The address of an issue's page: the siteUrl option, the path option and
- * the number.
+ * The address of an issue's page from the app's `trackingUrl` hook, or
+ * undefined when the app passed no hook.
  *
  * @server
+ * @redirect to=trackingUrlOfAsync
  */
-export function issueUrl(number: number): string {
-  return `${options.siteUrl.replace(/\/+$/, "")}${options.path}/${number}`;
+export function trackingUrlOf(issue: Issue): string | undefined {
+  throw notRedirected("trackingUrlOf");
+}
+
+/** @server */
+export async function trackingUrlOfAsync(issue: Issue): Promise<string | undefined> {
+  if (!hooks.trackingUrl) {
+    return undefined;
+  }
+
+  return await hooks.trackingUrl(issue);
 }

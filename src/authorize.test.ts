@@ -400,7 +400,7 @@ test("authorize", () => {
     const mine = createIssue({ title: "Mine", body: "Details.", name: "Ignored", email: "ignored@example.com" });
     const data = issueLoad(request({ number: String(mine.number) }), RESPONSE);
 
-    equal([mine.created, mine.url], [true, `/support/${mine.number}`]);
+    equal([mine.created, mine.key], [true, ""]);
     equal(data.view.submitter.name, "Ada Park");
 
     setUp(null);

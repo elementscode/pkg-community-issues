@@ -1,5 +1,5 @@
 import { listComments } from "./comments";
-import { IssuesRequest, allowed, assigneeOptions, issuesOptions, peopleOf, viewerOf } from "./configure";
+import { IssuesRequest, allowed, assigneeOptions, peopleOf, viewerOf } from "./configure";
 import { findIssue, listEvents } from "./issues";
 import {
   Assignee,
@@ -51,7 +51,6 @@ export interface LabelView {
 export interface IssueRowView {
   number: number;
   title: string;
-  href: string;
   statusName: string;
   statusTone: BadgeTone;
   isPrivate: boolean;
@@ -174,12 +173,10 @@ function labelView(label: Label): LabelView {
  */
 export function issueRows(issues: IssueWithLabels[], now: Date = new Date()): IssueRowView[] {
   const people = peopleOf(issues.map((issue) => issue.submitterUserId));
-  const path = issuesOptions().path;
 
   return issues.map((issue) => ({
     number: issue.number,
     title: issue.title,
-    href: `${path}/${issue.number}`,
     statusName: statusName(issue.status),
     statusTone: statusTone(issue.status),
     isPrivate: issue.visibility === IssueVisibility.Private,
