@@ -47,7 +47,18 @@ export interface CommentBody {
 export interface CommentReceipt {
   id: string;
   number: number;
-  createdAt: Date;
+
+  /** An ISO 8601 instant, such as "2026-12-23T17:02:11.000Z". */
+  createdAt: string;
+}
+
+/**
+ * What `GET /issues/:number` answers: the status report with each instant
+ * as an ISO 8601 string, which a caller in any language reads.
+ */
+export interface StatusAnswer extends Omit<IssueStatusReport, "createdAt" | "lastActivityAt"> {
+  createdAt: string;
+  lastActivityAt: string;
 }
 
 /* The source a JSON body names. A page is the only web source, so "web"
@@ -96,7 +107,7 @@ export function submit(req: Request, res: Response): SubmittedIssue {
  *
  * @server
  */
-export function status(req: Request, res: Response): IssueStatusReport {
+export function status(req: Request, res: Response): StatusAnswer {
   const number = Number(req.params?.number);
 
   const about = authorize(IssuesAction.Read, {
@@ -105,7 +116,13 @@ export function status(req: Request, res: Response): IssueStatusReport {
     issueNumber: Number.isInteger(number) ? number : undefined,
   });
 
-  return issueStatus(req.params?.number, viewerOf(about));
+  const report = issueStatus(req.params?.number, viewerOf(about));
+
+  return {
+    ...report,
+    createdAt: report.createdAt.toISOString(),
+    lastActivityAt: report.lastActivityAt.toISOString(),
+  };
 }
 
 /**
@@ -132,5 +149,5 @@ export function comment(req: Request, res: Response): CommentReceipt {
 
   res.status(201);
 
-  return { id: added.id, number, createdAt: added.createdAt };
+  return { id: added.id, number, createdAt: added.createdAt.toISOString() };
 }

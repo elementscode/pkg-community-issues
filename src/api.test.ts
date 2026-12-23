@@ -82,6 +82,11 @@ test("JSON routes", () => {
     equal([answered.status, answered.statusName, answered.closeReason], [IssueStatus.InProgress, "In progress", null]);
     equal(answered.url, `https://example.com/support/${filed.number}`);
     equal(answered.commentCount, 0);
+
+    // A caller in any language reads the instants: they are ISO 8601 text.
+    assert(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(answered.createdAt), "createdAt is an ISO instant");
+    assert(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(answered.lastActivityAt), "lastActivityAt is an ISO instant");
+    equal(JSON.parse(JSON.stringify(answered)), answered);
     equal(Object.keys(answered).sort(), [
       "closeReason",
       "commentCount",
