@@ -1,0 +1,107 @@
+import "../issues/style.css";
+import "./style.css";
+import type { NewIssueData } from "./index";
+import { redirect } from "@elements/app";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
+import { Textarea } from "@elements/ui/textarea";
+import { IssueVisibility } from "../../models";
+import { createIssue } from "../../rpc";
+
+/** The issue as the form holds it. */
+interface IssueFormState {
+  title: string;
+  body: string;
+  visibility: string;
+  name: string;
+  email: string;
+  error: string;
+  saving: boolean;
+}
+
+const VISIBILITY_CHOICES = [
+  { value: IssueVisibility.Public, label: "Public: anyone who can read issues" },
+  { value: IssueVisibility.Private, label: "Private: only you and staff" },
+];
+
+/* Submits the form and opens the new issue. */
+async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void> {
+  form.saving = true;
+  form.error = "";
+
+  try {
+    const submitted = await createIssue({
+      title: form.title,
+      body: form.body,
+      visibility: form.visibility as IssueVisibility,
+      name: form.name,
+      email: form.email,
+    });
+
+    redirect(`${data.path}/${submitted.number}`);
+  } catch (err) {
+    form.error = err instanceof Error && err.message ? err.message : "The issue was not submitted. Try again.";
+    form.saving = false;
+  }
+}
+
+/**
+ * The whole content of the new issue page: the form. data is what the
+ * page's load function returns.
+ */
+<NewIssue (
+  data: NewIssueData,
+  private form: IssueFormState = {
+    title: "",
+    body: "",
+    visibility: data.visibility,
+    name: "",
+    email: "",
+    error: "",
+    saving: false,
+  },
+)>
+  <div class="community-issues-page">
+    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
+
+    <header class="community-issues-hero">
+      <div class="community-issues-hero-row">
+        <h1>New issue</h1>
+      </div>
+
+      <p class="community-issues-lede">Say what happened and what you expected. You can follow the status on the issue's page.</p>
+    </header>
+
+    <form class="community-issues-new" onsubmit={() => onSubmit(data, form)}>
+      <div e:if={!data.signedIn} class="community-issues-new-who">
+        <Field label="Your name">
+          <Input name="name" value={form.name} autocomplete="name" />
+        </Field>
+
+        <Field label="Your email" required>
+          <Input type="email" name="email" value={form.email} autocomplete="email" required />
+        </Field>
+      </div>
+
+      <Field label="Title" required>
+        <Input name="title" value={form.title} placeholder="A short summary" required />
+      </Field>
+
+      <Field label="Details" description="Markdown works.">
+        <Textarea name="body" value={form.body} rows={8} placeholder="Steps, what you saw, and what you expected" />
+      </Field>
+
+      <Field label="Who can read it" class="community-issues-new-visibility">
+        <NativeSelect name="visibility" value={form.visibility} options={VISIBILITY_CHOICES} block />
+      </Field>
+
+      <div class="community-issues-new-actions">
+        <Button type="submit" variant="primary" loading={form.saving}>Submit issue</Button>
+        <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
+        <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
+      </div>
+    </form>
+  </div>
+</NewIssue>

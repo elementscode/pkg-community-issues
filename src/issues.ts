@@ -487,16 +487,18 @@ export function addEvent(issueId: string, kind: EventKind, actorUserId: string |
 }
 
 /**
- * Sets an issue's lastActivityAt to now. The lists sort by the column, so
- * every function that adds a comment or an event calls this in the same
- * transaction.
+ * Sets an issue's lastActivityAt to the time on the clock. The lists sort
+ * by the column, so every function that adds a comment or an event calls
+ * this in the same transaction. It reads the clock and not now(), which is
+ * the time the transaction began, so two changes in one transaction keep
+ * their order.
  *
  * @server
  */
 export function touchActivity(issueId: string): void {
   db.query`
     update communityIssues.issues
-    set lastActivityAt = now()
+    set lastActivityAt = clock_timestamp()
     where id = ${issueId}
   `;
 }
@@ -856,7 +858,8 @@ export function referenceFor(number: number | string, viewer: Viewer): Reference
  * each address, so calling it again for the same page adds nothing. It
  * returns whether a mention was added, and false when no issue has the
  * number. It reads the issue as staff do: the mention is shown only to
- * people who can read the issue.
+ * people who can read the issue. The address must be a path of the app
+ * or an http or https address.
  *
  * @server
  */
@@ -867,6 +870,12 @@ export function noteMention(number: number | string, mention: Mention): boolean 
 
   if (title === null || url === null) {
     throw new ValidationError("A mention needs a title and an address.");
+  }
+
+  // The address becomes a link on the issue's page, so it is a path of the
+  // app or a web address and nothing a browser would run.
+  if (!/^(https?:\/\/|\/(?!\/))/i.test(url)) {
+    throw new ValidationError("A mention's address starts with / or with https://.");
   }
 
   return db.tx(() => {

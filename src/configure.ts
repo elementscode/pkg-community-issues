@@ -54,6 +54,14 @@ export interface IssuesRequest {
 
   /** The request of a JSON route, so the hook can read a key from its headers. */
   request?: Request;
+
+  /**
+   * True when nothing is being done: the package only asks whether the
+   * person may take the action, to decide which buttons a page shows and
+   * whether the person is staff. A hook that counts actions for a rate
+   * limit counts only the calls where this is false.
+   */
+  probe: boolean;
 }
 
 /**
@@ -176,6 +184,7 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
 
   const told: IssuesRequest = {
     source: IssueSource.Web,
+    probe: false,
     ...about,
     userId: about.userId === undefined ? currentUser() : about.userId,
   };
@@ -187,13 +196,14 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
 
 /**
  * Whether the app's `authorize` hook allows the action. A page asks it to
- * decide which controls to show, after its own action was authorized.
+ * decide which controls to show, after its own action was authorized. The
+ * hook is told the call is a probe.
  *
  * @server
  */
 export function allowed(action: IssuesAction, about: Partial<IssuesRequest> = {}): boolean {
   try {
-    authorize(action, about);
+    authorize(action, { ...about, probe: true });
 
     return true;
   } catch (err) {

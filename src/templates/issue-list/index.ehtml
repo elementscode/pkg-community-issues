@@ -1,0 +1,35 @@
+import "./style.css";
+import { Badge } from "@elements/ui/badge";
+import type { IssueRowView } from "../../view";
+
+function commentsText(count: number): string {
+  return count === 1 ? "1 comment" : `${count} comments`;
+}
+
+/**
+ * A list of issues, one row each: the title, then a line with the number,
+ * the status, who submitted it, when, and how many comments it has. With
+ * `updated` the line says when the issue last changed, for a list of a
+ * person's own issues.
+ */
+<IssueList (rows: IssueRowView[], updated: boolean = false, class: string = "")>
+  <ul class={["community-issues-list", class]}>
+    <li e:for={row of rows} class="community-issues-row">
+      <div class="community-issues-row-head">
+        <a class="community-issues-row-title" href={row.href}>{row.title}</a>
+        <Badge e:for={label of row.labels} variant={label.color} class="community-issues-label">{label.name}</Badge>
+      </div>
+
+      <p class="community-issues-row-meta">
+        <span class="community-issues-row-number">#{row.number}</span>
+        <Badge variant={row.statusTone} dot>{row.statusName}</Badge>
+        <Badge e:if={row.isPrivate} variant="neutral">Private</Badge>
+        <Badge e:if={row.isRemoved} variant="danger">Removed</Badge>
+        <span e:if={!updated}>by {row.submitterName}</span>
+        <span e:if={!updated}>{row.openedAgo}</span>
+        <span e:if={updated}>updated {row.updatedAgo}</span>
+        <span>{commentsText(row.commentCount)}</span>
+      </p>
+    </li>
+  </ul>
+</IssueList>

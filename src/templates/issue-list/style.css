@@ -1,0 +1,66 @@
+@layer templates {
+  .community-issues-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A click anywhere on a row opens the issue: the title link's ::after
+     covers the row. */
+  .community-issues-row {
+    position: relative;
+    margin: 0 calc(-1 * var(--space-3));
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--rule-soft);
+    border-radius: var(--radius-sm);
+  }
+
+  .community-issues-row:last-child {
+    border-bottom: 0;
+  }
+
+  .community-issues-row:hover {
+    background: var(--bg-soft);
+  }
+
+  .community-issues-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .community-issues-row-title {
+    color: var(--ink);
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-snug);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .community-issues-row-title::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .community-issues-row-title:hover {
+    text-decoration: underline;
+  }
+
+  .community-issues-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin: var(--space-1) 0 0;
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+    line-height: var(--leading-snug);
+  }
+
+  .community-issues-row-number {
+    font-variant-numeric: tabular-nums;
+  }
+}

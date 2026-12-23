@@ -1,0 +1,179 @@
+import "./style.css";
+import type { IssuesData, IssuesFilter } from "./index";
+import { redirect } from "@elements/app";
+import { Button, ButtonLink } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
+import { Pagination } from "@elements/ui/pagination";
+import { IssueList } from "../../templates/issue-list";
+
+interface Choice {
+  value: string;
+  label: string;
+}
+
+/** The address of the issues page with filters and a page number in it. */
+export function listUrl(path: string, filter: IssuesFilter, page: number = 1): string {
+  const query: string[] = [];
+
+  if (filter.state === "closed") {
+    query.push("state=closed");
+  }
+
+  if (filter.label !== "") {
+    query.push(`label=${encodeURIComponent(filter.label)}`);
+  }
+
+  if (filter.assignee !== "") {
+    query.push(`assignee=${encodeURIComponent(filter.assignee)}`);
+  }
+
+  if (filter.author !== "") {
+    query.push(`author=${encodeURIComponent(filter.author)}`);
+  }
+
+  if (filter.q !== "") {
+    query.push(`q=${encodeURIComponent(filter.q)}`);
+  }
+
+  if (page > 1) {
+    query.push(`page=${page}`);
+  }
+
+  return query.length === 0 ? path : `${path}?${query.join("&")}`;
+}
+
+function labelChoices(data: IssuesData): Choice[] {
+  return [{ value: "", label: "Any label" }].concat(
+    data.labels.map((label) => ({ value: label.id, label: label.name })),
+  );
+}
+
+function assigneeChoices(data: IssuesData): Choice[] {
+  return [{ value: "", label: "Anyone" }, { value: "me", label: "Me" }].concat(
+    data.assignees.map((user) => ({ value: user.id, label: user.name })),
+  );
+}
+
+function authorChoices(): Choice[] {
+  return [{ value: "", label: "Anyone" }, { value: "me", label: "Me" }];
+}
+
+function isFiltered(filter: IssuesFilter): boolean {
+  return filter.label !== "" || filter.assignee !== "" || filter.author !== "" || filter.q !== "";
+}
+
+function emptyText(data: IssuesData): string {
+  if (isFiltered(data.filter)) {
+    return "No issues match these filters.";
+  }
+
+  return data.filter.state === "closed" ? "No issues are closed yet." : "No issues are open.";
+}
+
+/* Opens the list with the chosen filters in its address. */
+function onFilter(path: string, filter: IssuesFilter): void {
+  redirect(listUrl(path, filter));
+}
+
+/**
+ * The whole content of the issues page: the heading, the search and the
+ * filters, the Open and Closed tabs with their counts, the list and the
+ * pager. data is what the page's load function returns.
+ */
+<Issues (
+  data: IssuesData,
+  private filter: IssuesFilter = {
+    state: data.filter.state,
+    label: data.filter.label,
+    assignee: data.filter.assignee,
+    author: data.filter.author,
+    q: data.filter.q,
+  },
+)>
+  <div class="community-issues-page">
+    <header class="community-issues-hero">
+      <div class="community-issues-hero-row">
+        <h1>Issues</h1>
+
+        <div class="community-issues-hero-actions">
+          <ButtonLink e:if={data.signedIn} href={`${data.path}/mine`} variant="ghost">My issues</ButtonLink>
+          <ButtonLink e:if={data.canTriage} href={`${data.path}/labels`} variant="ghost">Labels</ButtonLink>
+          <ButtonLink e:if={data.canCreate} href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+        </div>
+      </div>
+
+      <p class="community-issues-lede">Report a problem, ask for help, and follow each issue to its answer.</p>
+    </header>
+
+    <form class="community-issues-filters" onsubmit={() => onFilter(data.path, filter)}>
+      <Field label="Search" class="community-issues-filter is-search" reserveError={false}>
+        <Input type="search" name="q" value={filter.q} placeholder="Search issues" />
+      </Field>
+
+      <Field label="Label" class="community-issues-filter" reserveError={false}>
+        <NativeSelect
+          name="label"
+          value={filter.label}
+          options={labelChoices(data)}
+          block
+          onchange={() => onFilter(data.path, filter)}
+        />
+      </Field>
+
+      <Field e:if={data.canTriage} label="Assignee" class="community-issues-filter" reserveError={false}>
+        <NativeSelect
+          name="assignee"
+          value={filter.assignee}
+          options={assigneeChoices(data)}
+          block
+          onchange={() => onFilter(data.path, filter)}
+        />
+      </Field>
+
+      <Field e:if={data.signedIn} label="Submitted by" class="community-issues-filter" reserveError={false}>
+        <NativeSelect
+          name="author"
+          value={filter.author}
+          options={authorChoices()}
+          block
+          onchange={() => onFilter(data.path, filter)}
+        />
+      </Field>
+
+      <Button type="submit">Search</Button>
+    </form>
+
+    <nav class="tab-list community-issues-tabs" aria-label="State">
+      <a
+        class={["tab", data.filter.state === "open" && "is-active"]}
+        aria-current={data.filter.state === "open" ? "page" : undefined}
+        href={listUrl(data.path, { ...data.filter, state: "open" })}
+      >
+        Open <span class="community-issues-count">{data.counts.open}</span>
+      </a>
+      <a
+        class={["tab", data.filter.state === "closed" && "is-active"]}
+        aria-current={data.filter.state === "closed" ? "page" : undefined}
+        href={listUrl(data.path, { ...data.filter, state: "closed" })}
+      >
+        Closed <span class="community-issues-count">{data.counts.closed}</span>
+      </a>
+      <a e:if={isFiltered(data.filter)} class="community-issues-clear" href={listUrl(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}>
+        Clear filters
+      </a>
+    </nav>
+
+    <IssueList e:if={data.rows.length > 0} rows={data.rows} />
+    <p e:else class="community-issues-empty">{emptyText(data)}</p>
+
+    <Pagination
+      e:if={data.pageCount > 1}
+      class="community-issues-pager"
+      page={data.page}
+      total={data.pageCount}
+      href={(page: number) => listUrl(data.path, data.filter, page)}
+    />
+  </div>
+</Issues>

@@ -1,0 +1,248 @@
+@layer templates {
+  .community-issues-issue-head h1 {
+    margin: 0 0 var(--space-3);
+    overflow-wrap: anywhere;
+  }
+
+  .community-issues-issue-number {
+    color: var(--ink-dim);
+    font-weight: var(--weight-regular);
+  }
+
+  .community-issues-issue-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+  }
+
+  .community-issues-issue-steps {
+    max-width: 820px;
+    margin: var(--space-6) 0;
+  }
+
+  /* The issue and its timeline beside the details. On a narrow screen the
+     details go under. */
+  .community-issues-issue-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: var(--space-8);
+    align-items: start;
+    margin-top: var(--space-4);
+  }
+
+  .community-issues-issue-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .community-issues-card {
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+  }
+
+  .community-issues-card-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0.875rem 1rem;
+  }
+
+  .community-issues-byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+  }
+
+  .community-issues-name {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .community-issues-removed,
+  .community-issues-quiet {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    font-style: italic;
+  }
+
+  .community-issues-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .community-issues-edit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .community-issues-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .community-issues-timeline:empty {
+    display: none;
+  }
+
+  .community-issues-timeline > li {
+    margin: 0;
+    scroll-margin-top: var(--space-16);
+  }
+
+  /* One change to the issue, on a quiet line between the comments. */
+  .community-issues-event {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0 1rem;
+    color: var(--ink-dim);
+    font-size: 0.8125rem;
+    line-height: var(--leading-relaxed);
+  }
+
+  .community-issues-event-dot {
+    flex: none;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: var(--radius-full);
+    background: var(--rule-strong);
+  }
+
+  .community-issues-event-time {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  .community-issues-compose {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .community-issues-compose-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .community-issues-aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .community-issues-aside-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .community-issues-aside-group > .field {
+    width: 100%;
+  }
+
+  .community-issues-aside-title {
+    margin: 0;
+    color: var(--ink-dim);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+  }
+
+  .community-issues-facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .community-issues-facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .community-issues-facts dt {
+    color: var(--ink-dim);
+  }
+
+  .community-issues-facts dd {
+    margin: 0;
+    color: var(--ink);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .community-issues-label-choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .community-issues-label-choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .community-issues-label-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .community-issues-aside-link {
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 960px) {
+    .community-issues-issue-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+
+    .community-issues-aside {
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--rule-soft);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .community-issues-card-item {
+      padding: 0.75rem;
+    }
+
+    .community-issues-event {
+      padding: 0 0.75rem;
+    }
+
+    .community-issues-issue-steps {
+      margin: var(--space-5) 0;
+    }
+  }
+}

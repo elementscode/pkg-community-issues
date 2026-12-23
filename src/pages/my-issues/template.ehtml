@@ -1,0 +1,47 @@
+import "../issues/style.css";
+import "./style.css";
+import type { MyIssuesData } from "./index";
+import { ButtonLink } from "@elements/ui/button";
+import { IssueList } from "../../templates/issue-list";
+
+/**
+ * The whole content of the My issues page: the issues the current user
+ * submitted, the open ones first, each with its status and when it last
+ * changed. data is what the page's load function returns.
+ */
+<MyIssues (data: MyIssuesData)>
+  <div class="community-issues-page">
+    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
+
+    <header class="community-issues-hero">
+      <div class="community-issues-hero-row">
+        <h1>My issues</h1>
+
+        <div class="community-issues-hero-actions">
+          <ButtonLink e:if={data.canCreate} href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+        </div>
+      </div>
+
+      <p class="community-issues-lede">The issues you submitted, with where each one stands.</p>
+    </header>
+
+    <p e:if={!data.signedIn} class="community-issues-gate">
+      <a e:if={data.signInPath} href={data.signInPath}>Sign in</a>
+      <span e:if={data.signInPath}> to see the issues you submitted.</span>
+      <span e:if={!data.signInPath}>Sign in to see the issues you submitted.</span>
+    </p>
+
+    <div e:if={data.signedIn} class="community-issues-mine">
+      <section>
+        <h2 class="community-issues-mine-title">Open <span class="community-issues-count">{data.open.length}</span></h2>
+        <IssueList e:if={data.open.length > 0} rows={data.open} updated />
+        <p e:else class="community-issues-empty">You have no open issues.</p>
+      </section>
+
+      <section e:if={data.closed.length > 0}>
+        <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.length}</span></h2>
+        <IssueList rows={data.closed} updated />
+      </section>
+    </div>
+  </div>
+</MyIssues>

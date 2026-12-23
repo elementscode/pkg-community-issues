@@ -1,0 +1,129 @@
+import { Request, Response } from "@elements/app";
+import { isId } from "../../checks";
+import { allowed, authorize, issuesOptions, viewerOf } from "../../configure";
+import { countIssues, listIssues } from "../../issues";
+import { listLabels } from "../../labels";
+import { Assignee, IssueCounts, IssueFilter, IssuesAction } from "../../models";
+import { IssueRowView, LabelView, assigneesFor, issueRows } from "../../view";
+
+/** The filters of the issues page, as its address holds them. Empty is no filter. */
+export interface IssuesFilter {
+  /** "open" or "closed". */
+  state: string;
+
+  /** A label's id. */
+  label: string;
+
+  /** A user's id, or "me". */
+  assignee: string;
+
+  /** A user's id, or "me". */
+  author: string;
+
+  /** Words to find in titles and bodies. */
+  q: string;
+}
+
+/**
+ * What the issues page shows. title is the page's title, for the app's
+ * <title>. path is the issues path from the app's config, and the links in
+ * the page start with it.
+ */
+export interface IssuesData {
+  title: string;
+  path: string;
+  filter: IssuesFilter;
+
+  /** How many issues pass the filters, open and closed, for the two tabs. */
+  counts: IssueCounts;
+  rows: IssueRowView[];
+  labels: LabelView[];
+
+  /** The users an issue can be assigned to. Empty unless the viewer is staff. */
+  assignees: Assignee[];
+  page: number;
+  pageCount: number;
+  signedIn: boolean;
+  canCreate: boolean;
+  canTriage: boolean;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/* A user filter from the address: "me" is the current user, and anything
+   that is not an id is no filter. Nobody signed in has no "me", so the
+   filter matches no user. */
+function userFilter(value: string, userId: string | null): string | undefined {
+  if (value === "me") {
+    return userId ?? "00000000-0000-4000-8000-000000000000";
+  }
+
+  return isId(value) ? value : undefined;
+}
+
+/**
+ * Loads the issues page: the issues the viewer can read, the last active
+ * first, filtered by the address's `state`, `label`, `assignee`, `author`
+ * and `q`, a page of them at `page`. An app routes it at `<path>`. It has a
+ * route's signature, so an app's route passes its own req and res.
+ *
+ * @server
+ */
+export default function load(req: Request, res: Response): IssuesData {
+  const about = authorize(IssuesAction.Read);
+  const viewer = viewerOf(about);
+  const options = issuesOptions();
+  const query = req.query ?? {};
+
+  const asked: IssuesFilter = {
+    state: text(query.state) === "closed" ? "closed" : "open",
+    label: isId(text(query.label)) ? text(query.label) : "",
+    assignee: text(query.assignee),
+    author: text(query.author),
+    q: text(query.q),
+  };
+
+  const filter: IssueFilter = {
+    labelId: asked.label === "" ? undefined : asked.label,
+    assigneeUserId: userFilter(asked.assignee, viewer.userId),
+    submitterUserId: userFilter(asked.author, viewer.userId),
+    text: asked.q,
+  };
+
+  if (filter.assigneeUserId === undefined) {
+    asked.assignee = "";
+  }
+
+  if (filter.submitterUserId === undefined) {
+    asked.author = "";
+  }
+
+  const counts = countIssues(filter, viewer);
+  const total = asked.state === "open" ? counts.open : counts.closed;
+  const pageCount = Math.max(1, Math.ceil(total / options.pageSize));
+  const page = Math.min(Math.max(1, Math.floor(Number(text(query.page)) || 1)), pageCount);
+
+  const issues = listIssues({
+    ...filter,
+    open: asked.state === "open",
+    limit: options.pageSize,
+    offset: (page - 1) * options.pageSize,
+  }, viewer);
+
+  return {
+    title: "Issues",
+    path: options.path,
+    filter: asked,
+    counts,
+    rows: issueRows(issues),
+    labels: listLabels().map((label) => ({ id: label.id, name: label.name, color: label.color })),
+    assignees: assigneesFor(viewer),
+    page,
+    pageCount,
+    signedIn: viewer.userId !== null,
+    canCreate: allowed(IssuesAction.Create, about),
+    canTriage: viewer.staff,
+  };
+}

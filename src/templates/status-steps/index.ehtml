@@ -1,0 +1,30 @@
+import "./style.css";
+import type { StatusStep } from "../../models";
+
+/* What a screen reader says for a step. */
+function stepState(step: StatusStep): string {
+  if (step.state === "done") {
+    return "done";
+  }
+
+  return step.state === "current" ? "current" : "not reached";
+}
+
+/**
+ * Where an issue stands, as four steps in a row: Open, In progress,
+ * Resolved, Closed. The steps behind the issue are filled, the step it is
+ * on has the color of its status, and the steps ahead are faint.
+ */
+<StatusSteps (steps: StatusStep[], class: string = "")>
+  <ol class={["community-issues-steps", class]} aria-label="Status">
+    <li
+      e:for={step of steps}
+      class={["community-issues-step", `is-${step.state}`, step.state === "current" && `is-${step.tone}`]}
+      aria-current={step.state === "current" ? "step" : undefined}
+    >
+      <span class="community-issues-step-dot" aria-hidden="true"></span>
+      <span class="community-issues-step-label">{step.label}</span>
+      <span class="community-issues-step-state">{stepState(step)}</span>
+    </li>
+  </ol>
+</StatusSteps>

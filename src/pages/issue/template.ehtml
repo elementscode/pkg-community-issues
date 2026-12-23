@@ -1,0 +1,507 @@
+import "./style.css";
+import "../issues/style.css";
+import type { IssueData } from "./index";
+import type { IssueView, TimelineItem } from "../../view";
+import { Alert } from "@elements/ui/alert";
+import { Avatar } from "@elements/ui/avatar";
+import { Badge } from "@elements/ui/badge";
+import { Button } from "@elements/ui/button";
+import { Checkbox } from "@elements/ui/checkbox";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { Label } from "@elements/ui/label";
+import { NativeSelect } from "@elements/ui/native-select";
+import { Textarea } from "@elements/ui/textarea";
+import {
+  CLOSE_REASONS,
+  CloseReason,
+  ISSUE_STATUSES,
+  IssueStatus,
+  IssueVisibility,
+  closeReasonName,
+  isOpen,
+  statusName,
+} from "../../models";
+import {
+  assignIssue,
+  changeStatus,
+  changeVisibility,
+  postComment,
+  removeCommentById,
+  removeIssueByNumber,
+  restoreCommentById,
+  restoreIssueByNumber,
+  saveComment,
+  saveIssue,
+  saveIssueLabels,
+} from "../../rpc";
+import { Body } from "../../templates/body";
+import { StatusSteps } from "../../templates/status-steps";
+
+interface Choice {
+  value: string;
+  label: string;
+}
+
+/** What the page holds besides the issue: the forms being typed and what the last action answered. */
+interface PageState {
+  /** The comment being written. */
+  comment: string;
+
+  /** The id of the comment being edited, or "". */
+  editingId: string;
+  editText: string;
+
+  /** The id of the comment about to be removed, or "". */
+  removingId: string;
+  removeReason: string;
+
+  /** Whether the issue's own title and body are being edited. */
+  editingIssue: boolean;
+  title: string;
+  body: string;
+
+  /** The reason a close is given. */
+  closeReason: string;
+
+  /** The name of the action that is running, or "". Its button shows as loading. */
+  busy: string;
+  error: string;
+}
+
+const STATUS_CHOICES: Choice[] = ISSUE_STATUSES.map((status) => {
+  return { value: status, label: statusName(status) };
+});
+
+const REASON_CHOICES: Choice[] = CLOSE_REASONS.map((reason) => {
+  return { value: reason, label: closeReasonName(reason) };
+});
+
+const VISIBILITY_CHOICES: Choice[] = [
+  { value: IssueVisibility.Public, label: "Public" },
+  { value: IssueVisibility.Private, label: "Private" },
+];
+
+function assigneeChoices(data: IssueData): Choice[] {
+  return [{ value: "", label: "Nobody" }].concat(
+    data.assignees.map((user) => ({ value: user.id, label: user.name })),
+  );
+}
+
+function commentsText(count: number): string {
+  return count === 1 ? "1 comment" : `${count} comments`;
+}
+
+/* The slot of the issue the page shows. The rpc functions return the issue
+   again, and the page puts it here. */
+interface Shown {
+  view: IssueView;
+}
+
+/* Runs one action, shows the issue as the server stored it, and shows the
+   server's message when the action was refused. */
+async function run(shown: Shown, state: PageState, name: string, action: () => IssueView | Promise<IssueView>): Promise<boolean> {
+  state.busy = name;
+  state.error = "";
+
+  try {
+    shown.view = await action();
+
+    return true;
+  } catch (err) {
+    state.error = err instanceof Error && err.message ? err.message : "That did not work. Try again.";
+
+    return false;
+  } finally {
+    state.busy = "";
+  }
+}
+
+async function onComment(shown: Shown, state: PageState): Promise<void> {
+  if (state.comment.trim() === "") {
+    state.error = "Write a comment first.";
+
+    return;
+  }
+
+  if (await run(shown, state, "comment", () => postComment(shown.view.number, state.comment))) {
+    state.comment = "";
+  }
+}
+
+function startEdit(state: PageState, item: TimelineItem): void {
+  state.editingId = item.id;
+  state.editText = item.body;
+  state.removingId = "";
+}
+
+async function onSaveComment(shown: Shown, state: PageState): Promise<void> {
+  if (await run(shown, state, "saveComment", () => saveComment(state.editingId, state.editText))) {
+    state.editingId = "";
+  }
+}
+
+function startRemove(state: PageState, item: TimelineItem): void {
+  state.removingId = item.id;
+  state.removeReason = "";
+  state.editingId = "";
+}
+
+async function onRemoveComment(shown: Shown, state: PageState): Promise<void> {
+  if (await run(shown, state, "removeComment", () => removeCommentById(state.removingId, state.removeReason))) {
+    state.removingId = "";
+  }
+}
+
+function startEditIssue(shown: Shown, state: PageState): void {
+  state.editingIssue = true;
+  state.title = shown.view.title;
+  state.body = shown.view.body;
+}
+
+async function onSaveIssue(shown: Shown, state: PageState): Promise<void> {
+  if (await run(shown, state, "saveIssue", () => saveIssue(shown.view.number, state.title, state.body))) {
+    state.editingIssue = false;
+  }
+}
+
+function onClose(shown: Shown, state: PageState): Promise<boolean> {
+  return run(shown, state, "close", () => {
+    return changeStatus(shown.view.number, IssueStatus.Closed, state.closeReason as CloseReason);
+  });
+}
+
+function onStatus(shown: Shown, state: PageState, status: string): Promise<boolean> {
+  return run(shown, state, "status", () => {
+    const reason = status === IssueStatus.Closed ? state.closeReason as CloseReason : null;
+
+    return changeStatus(shown.view.number, status as IssueStatus, reason);
+  });
+}
+
+/* The issue's labels with one added or taken away. */
+function onLabel(shown: Shown, state: PageState, labelId: string, checked: boolean): Promise<boolean> {
+  const had = shown.view.labels.map((label) => label.id).filter((id) => id !== labelId);
+
+  return run(shown, state, "labels", () => saveIssueLabels(shown.view.number, checked ? had.concat(labelId) : had));
+}
+
+function hasLabel(view: IssueView, labelId: string): boolean {
+  return view.labels.some((label) => label.id === labelId);
+}
+
+/** Who wrote a comment, when, and whether it was edited. */
+<Byline (item: TimelineItem)>
+  <div class="community-issues-byline">
+    <Avatar src={item.person.avatarUrl} alt={item.person.name} size="sm" />
+    <span class="community-issues-name">{item.person.name}</span>
+    <Badge e:if={item.person.badge} variant="outline">{item.person.badge}</Badge>
+    <span>{item.ago}</span>
+    <span e:if={item.isEdited}>edited</span>
+  </div>
+</Byline>
+
+/**
+ * The whole content of the page of one issue: its title and status steps,
+ * its text, the timeline of comments and events, the comment box, and for
+ * staff the status, assignee, labels and visibility. data is what the
+ * page's load function returns.
+ */
+<Issue (
+  data: IssueData,
+  private shown: Shown = { view: data.view },
+  private state: PageState = {
+    comment: "",
+    editingId: "",
+    editText: "",
+    removingId: "",
+    removeReason: "",
+    editingIssue: false,
+    title: "",
+    body: "",
+    closeReason: CloseReason.Completed,
+    busy: "",
+    error: "",
+  },
+)>
+  <div class="community-issues-page is-wide community-issues-issue">
+    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
+
+    <header class="community-issues-issue-head">
+      <h1>{shown.view.title} <span class="community-issues-issue-number">#{shown.view.number}</span></h1>
+
+      <p class="community-issues-issue-meta">
+        <Badge variant={shown.view.statusTone} dot>{shown.view.statusName}</Badge>
+        <Badge e:if={shown.view.visibility === IssueVisibility.Private} variant="neutral">Private</Badge>
+        <span>by {shown.view.submitter.name}</span>
+        <span>opened {shown.view.openedAgo}</span>
+        <span>updated {shown.view.updatedAgo}</span>
+        <span>{commentsText(shown.view.commentCount)}</span>
+      </p>
+    </header>
+
+    <StatusSteps steps={shown.view.steps} class="community-issues-issue-steps" />
+
+    <Alert
+      e:if={shown.view.isRemoved}
+      variant="warning"
+      title="This issue was removed."
+      description={shown.view.removedReason || "Only staff can read it."}
+    />
+
+    <div class="community-issues-issue-layout">
+      <div class="community-issues-issue-main">
+        <article class="community-issues-card">
+          <div class="community-issues-card-item">
+            <div class="community-issues-byline">
+              <Avatar src={shown.view.submitter.avatarUrl} alt={shown.view.submitter.name} size="sm" />
+              <span class="community-issues-name">{shown.view.submitter.name}</span>
+              <Badge e:if={shown.view.submitter.badge} variant="outline">{shown.view.submitter.badge}</Badge>
+              <span>{shown.view.openedAgo}</span>
+              <span e:if={shown.view.isEdited}>edited</span>
+            </div>
+
+            <form e:if={state.editingIssue} class="community-issues-edit" onsubmit={() => onSaveIssue(shown, state)}>
+              <Field label="Title" reserveError={false}>
+                <Input name="title" value={state.title} required />
+              </Field>
+
+              <Field label="Details" reserveError={false}>
+                <Textarea name="body" value={state.body} rows={6} />
+              </Field>
+
+              <div class="community-issues-actions">
+                <Button type="submit" variant="primary" size="sm" loading={state.busy === "saveIssue"}>Save</Button>
+                <Button size="sm" onclick={() => state.editingIssue = false}>Cancel</Button>
+              </div>
+            </form>
+
+            <div e:else>
+              <Body e:if={shown.view.body} markdown={shown.view.body} class="is-lead" />
+              <p e:else class="community-issues-quiet">No details were given.</p>
+
+              <div e:if={shown.view.canEdit} class="community-issues-actions">
+                <Button size="sm" variant="ghost" onclick={() => startEditIssue(shown, state)}>Edit</Button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <ol class="community-issues-timeline" aria-label="Comments and changes">
+          <li e:for={item of shown.view.timeline} e:key={(item: TimelineItem) => item.id} id={`c-${item.id}`}>
+            <p e:if={item.kind === "event"} class="community-issues-event">
+              <span class="community-issues-event-dot" aria-hidden="true"></span>
+              <span>
+                <span class="community-issues-name">{item.person.name}</span>
+                {" "}{item.text}{" "}
+                <Badge e:if={item.badge} variant={item.badgeTone}>{item.badge}</Badge>
+                <a e:if={item.linkUrl} href={item.linkUrl}>{item.linkTitle}</a>
+              </span>
+              <span class="community-issues-event-time">{item.ago}</span>
+            </p>
+
+            <article e:else class="community-issues-card">
+              <div class="community-issues-card-item">
+                <Byline {item} />
+
+                <p e:if={item.isRemoved} class="community-issues-removed">
+                  This comment was removed.
+                  <span e:if={item.removedReason}> Reason: {item.removedReason}</span>
+                </p>
+
+                <form
+                  e:if={!item.isRemoved && state.editingId === item.id}
+                  class="community-issues-edit"
+                  onsubmit={() => onSaveComment(shown, state)}
+                >
+                  <Textarea name="comment" value={state.editText} rows={4} required />
+
+                  <div class="community-issues-actions">
+                    <Button type="submit" variant="primary" size="sm" loading={state.busy === "saveComment"}>Save</Button>
+                    <Button size="sm" onclick={() => state.editingId = ""}>Cancel</Button>
+                  </div>
+                </form>
+
+                <Body e:if={!item.isRemoved && state.editingId !== item.id} markdown={item.body} />
+
+                <form
+                  e:if={state.removingId === item.id}
+                  class="community-issues-edit"
+                  onsubmit={() => onRemoveComment(shown, state)}
+                >
+                  <Field e:if={shown.view.canTriage} label="Reason, shown to staff" reserveError={false}>
+                    <Input name="reason" value={state.removeReason} placeholder="Optional" />
+                  </Field>
+
+                  <div class="community-issues-actions">
+                    <Button type="submit" variant="danger" size="sm" loading={state.busy === "removeComment"}>Remove comment</Button>
+                    <Button size="sm" onclick={() => state.removingId = ""}>Cancel</Button>
+                  </div>
+                </form>
+
+                <div
+                  e:if={(item.canEdit || item.canRemove || item.canRestore) && state.editingId !== item.id && state.removingId !== item.id}
+                  class="community-issues-actions"
+                >
+                  <Button e:if={item.canEdit} size="sm" variant="ghost" onclick={() => startEdit(state, item)}>Edit</Button>
+                  <Button e:if={item.canRemove} size="sm" variant="ghost" onclick={() => startRemove(state, item)}>Remove</Button>
+                  <Button
+                    e:if={item.canRestore}
+                    size="sm"
+                    variant="ghost"
+                    onclick={() => run(shown, state, "restore", () => restoreCommentById(item.id))}
+                  >
+                    Put back
+                  </Button>
+                </div>
+              </div>
+            </article>
+          </li>
+        </ol>
+
+        <form e:if={shown.view.canComment} class="community-issues-compose" onsubmit={() => onComment(shown, state)}>
+          <Field label="Add a comment" reserveError={false}>
+            <Textarea name="comment" value={state.comment} rows={4} placeholder="Write a comment. Markdown works." />
+          </Field>
+
+          <div class="community-issues-compose-actions">
+            <Button type="submit" variant="primary" loading={state.busy === "comment"}>Comment</Button>
+
+            <Button
+              e:if={shown.view.canClose && isOpen(shown.view.status)}
+              loading={state.busy === "close"}
+              onclick={() => onClose(shown, state)}
+            >
+              Close issue
+            </Button>
+
+            <Button
+              e:if={shown.view.canClose && !isOpen(shown.view.status)}
+              loading={state.busy === "status"}
+              onclick={() => onStatus(shown, state, IssueStatus.Open)}
+            >
+              Reopen issue
+            </Button>
+          </div>
+        </form>
+
+        <p e:else class="community-issues-gate">
+          <a e:if={!data.signedIn && data.signInPath} href={data.signInPath}>Sign in</a>
+          <span e:if={!data.signedIn && data.signInPath}> to add a comment.</span>
+          <span e:if={!data.signedIn && !data.signInPath}>Sign in to add a comment.</span>
+          <span e:if={data.signedIn}>You cannot comment on this issue.</span>
+        </p>
+
+        <p class={["community-issues-said", state.error && "is-error"]} role="alert">{state.error}</p>
+      </div>
+
+      <aside class="community-issues-aside" aria-label="Details">
+        <div e:if={shown.view.canTriage} class="community-issues-aside-group">
+          <Field label="Status" reserveError={false}>
+            <NativeSelect
+              name="status"
+              value={shown.view.status}
+              options={STATUS_CHOICES}
+              block
+              onchange={(e: Event) => onStatus(shown, state, (e.target as HTMLSelectElement).value)}
+            />
+          </Field>
+
+          <Field label="Reason when closed" reserveError={false}>
+            <NativeSelect name="closeReason" value={state.closeReason} options={REASON_CHOICES} block />
+          </Field>
+
+          <Field e:if={data.assignees.length > 0} label="Assignee" reserveError={false}>
+            <NativeSelect
+              name="assignee"
+              value={shown.view.assigneeUserId}
+              options={assigneeChoices(data)}
+              block
+              onchange={(e: Event) => run(shown, state, "assign", () => assignIssue(shown.view.number, (e.target as HTMLSelectElement).value))}
+            />
+          </Field>
+
+          <Field label="Visibility" reserveError={false}>
+            <NativeSelect
+              name="visibility"
+              value={shown.view.visibility}
+              options={VISIBILITY_CHOICES}
+              block
+              onchange={(e: Event) => run(shown, state, "visibility", () => changeVisibility(shown.view.number, (e.target as HTMLSelectElement).value as IssueVisibility))}
+            />
+          </Field>
+        </div>
+
+        <dl class="community-issues-facts">
+          <div e:if={!shown.view.canTriage}>
+            <dt>Status</dt>
+            <dd>{shown.view.statusName}</dd>
+          </div>
+          <div e:if={shown.view.closeReason !== null}>
+            <dt>Closed as</dt>
+            <dd>{closeReasonName(shown.view.closeReason!)}</dd>
+          </div>
+          <div e:if={!shown.view.canTriage || data.assignees.length === 0}>
+            <dt>Assignee</dt>
+            <dd>{shown.view.assignee ? shown.view.assignee.name : "Nobody yet"}</dd>
+          </div>
+          <div>
+            <dt>Submitted by</dt>
+            <dd>{shown.view.submitter.name}</dd>
+          </div>
+          <div>
+            <dt>Received by</dt>
+            <dd>{shown.view.sourceName}</dd>
+          </div>
+          <div>
+            <dt>Last update</dt>
+            <dd>{shown.view.updatedAgo}</dd>
+          </div>
+        </dl>
+
+        <div class="community-issues-aside-group">
+          <h2 class="community-issues-aside-title">Labels</h2>
+
+          <div e:if={shown.view.canTriage && data.labels.length > 0} class="community-issues-label-choices">
+            <Label e:for={label of data.labels} class="community-issues-label-choice">
+              <Checkbox
+                name="label"
+                value={label.id}
+                checked={hasLabel(shown.view, label.id)}
+                onCheckedChange={(checked: boolean) => onLabel(shown, state, label.id, checked)}
+              />
+              <Badge variant={label.color}>{label.name}</Badge>
+            </Label>
+          </div>
+
+          <p e:if={!shown.view.canTriage || data.labels.length === 0} class="community-issues-label-list">
+            <Badge e:for={label of shown.view.labels} variant={label.color}>{label.name}</Badge>
+            <span e:if={shown.view.labels.length === 0} class="community-issues-quiet">None</span>
+          </p>
+
+          <a e:if={shown.view.canTriage} class="community-issues-aside-link" href={`${data.path}/labels`}>Manage labels</a>
+        </div>
+
+        <div e:if={shown.view.canTriage} class="community-issues-aside-group">
+          <Button
+            e:if={!shown.view.isRemoved}
+            size="sm"
+            loading={state.busy === "remove"}
+            onclick={() => run(shown, state, "remove", () => removeIssueByNumber(shown.view.number))}
+          >
+            Remove issue
+          </Button>
+
+          <Button
+            e:if={shown.view.isRemoved}
+            size="sm"
+            loading={state.busy === "remove"}
+            onclick={() => run(shown, state, "remove", () => restoreIssueByNumber(shown.view.number))}
+          >
+            Put issue back
+          </Button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</Issue>

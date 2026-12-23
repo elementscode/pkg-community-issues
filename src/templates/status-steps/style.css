@@ -1,0 +1,102 @@
+@layer templates {
+  .community-issues-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A step is its dot over its label. The line to the next step starts at
+     the dot and runs to the edge of the step, where the next line begins. */
+  .community-issues-step {
+    --community-issues-step-color: var(--rule-strong);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0 var(--space-2) 0 0;
+    color: var(--ink-dim);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .community-issues-step::before {
+    content: "";
+    position: absolute;
+    top: calc(0.4375rem - 1px);
+    left: 0.875rem;
+    right: 0;
+    height: 2px;
+    background: var(--rule);
+  }
+
+  .community-issues-step:last-child::before {
+    display: none;
+  }
+
+  .community-issues-step.is-done::before {
+    background: var(--ink-soft);
+  }
+
+  .community-issues-step-dot {
+    position: relative;
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 2px solid var(--community-issues-step-color);
+    border-radius: var(--radius-full);
+    background: var(--bg);
+  }
+
+  .community-issues-step.is-done {
+    --community-issues-step-color: var(--ink-soft);
+    color: var(--ink-soft);
+  }
+
+  .community-issues-step.is-done .community-issues-step-dot {
+    background: var(--community-issues-step-color);
+  }
+
+  .community-issues-step.is-current {
+    --community-issues-step-color: var(--ink);
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  .community-issues-step.is-current .community-issues-step-dot {
+    background: var(--community-issues-step-color);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--community-issues-step-color) 22%, transparent);
+  }
+
+  .community-issues-step.is-current.is-success {
+    --community-issues-step-color: var(--success);
+  }
+
+  .community-issues-step.is-current.is-info {
+    --community-issues-step-color: var(--info);
+  }
+
+  .community-issues-step.is-current.is-warning {
+    --community-issues-step-color: var(--warning);
+  }
+
+  .community-issues-step.is-current.is-accent {
+    --community-issues-step-color: var(--accent);
+  }
+
+  .community-issues-step-label {
+    overflow-wrap: anywhere;
+  }
+
+  /* Read by a screen reader only: the color says it to the eye. */
+  .community-issues-step-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

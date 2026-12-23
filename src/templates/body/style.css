@@ -1,0 +1,22 @@
+@layer templates {
+  .community-issues-body {
+    min-width: 0;
+    color: var(--ink);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .community-issues-body.is-lead {
+    font-size: var(--text-base);
+    line-height: 1.7;
+  }
+
+  .community-issues-body :is(p, ul, ol, pre, blockquote, table):first-child {
+    margin-top: 0;
+  }
+
+  .community-issues-body :is(p, ul, ol, pre, blockquote, table):last-child {
+    margin-bottom: 0;
+  }
+}

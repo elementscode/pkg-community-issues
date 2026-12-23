@@ -1,0 +1,154 @@
+import "../issues/style.css";
+import "./style.css";
+import type { LabelsData } from "./index";
+import { Badge } from "@elements/ui/badge";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { NativeSelect } from "@elements/ui/native-select";
+import { LABEL_COLORS, LabelColor, LabelWithCount, labelColorName } from "../../models";
+import { deleteLabelRow, saveLabelRow } from "../../rpc";
+
+/** The label being added or changed, and what the last save answered. */
+interface LabelForm {
+  /** The id of the label being changed, or "" for a new one. */
+  id: string;
+  name: string;
+  color: string;
+  description: string;
+  error: string;
+  saving: boolean;
+}
+
+/* The labels the page shows. The rpc functions return every label again. */
+interface Shown {
+  labels: LabelWithCount[];
+}
+
+const COLOR_CHOICES = LABEL_COLORS.map((color) => {
+  return { value: color, label: labelColorName(color) };
+});
+
+function clear(form: LabelForm): void {
+  form.id = "";
+  form.name = "";
+  form.color = LabelColor.Neutral;
+  form.description = "";
+}
+
+function startEdit(form: LabelForm, label: LabelWithCount): void {
+  form.id = label.id;
+  form.name = label.name;
+  form.color = label.color;
+  form.description = label.description ?? "";
+  form.error = "";
+}
+
+function issuesText(count: number): string {
+  return count === 1 ? "1 issue" : `${count} issues`;
+}
+
+async function onSave(shown: Shown, form: LabelForm): Promise<void> {
+  form.saving = true;
+  form.error = "";
+
+  try {
+    shown.labels = await saveLabelRow({
+      id: form.id === "" ? undefined : form.id,
+      name: form.name,
+      color: form.color as LabelColor,
+      description: form.description,
+    });
+
+    clear(form);
+  } catch (err) {
+    form.error = err instanceof Error && err.message ? err.message : "The label was not saved. Try again.";
+  } finally {
+    form.saving = false;
+  }
+}
+
+async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): Promise<void> {
+  if (!confirm(`Delete the label ${label.name}? ${issuesText(label.issueCount)} will lose it.`)) {
+    return;
+  }
+
+  form.error = "";
+
+  try {
+    shown.labels = await deleteLabelRow(label.id);
+
+    if (form.id === label.id) {
+      clear(form);
+    }
+  } catch (err) {
+    form.error = err instanceof Error && err.message ? err.message : "The label was not deleted. Try again.";
+  }
+}
+
+/**
+ * The whole content of the labels page: every label with the number of
+ * issues that have it, and a form that adds or changes one. data is what
+ * the page's load function returns.
+ */
+<Labels (
+  data: LabelsData,
+  private shown: Shown = { labels: data.labels },
+  private form: LabelForm = {
+    id: "",
+    name: "",
+    color: LabelColor.Neutral,
+    description: "",
+    error: "",
+    saving: false,
+  },
+)>
+  <div class="community-issues-page">
+    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
+
+    <header class="community-issues-hero">
+      <div class="community-issues-hero-row">
+        <h1>Labels</h1>
+      </div>
+
+      <p class="community-issues-lede">Labels sort issues by kind or by area. Each takes its color from the app's theme.</p>
+    </header>
+
+    <form class="community-issues-label-form" onsubmit={() => onSave(shown, form)}>
+      <Field label="Name" class="community-issues-label-name" reserveError={false}>
+        <Input name="name" value={form.name} placeholder="billing" required />
+      </Field>
+
+      <Field label="Color" class="community-issues-label-color" reserveError={false}>
+        <NativeSelect name="color" value={form.color} options={COLOR_CHOICES} block />
+      </Field>
+
+      <Field label="Description" class="community-issues-label-description" reserveError={false}>
+        <Input name="description" value={form.description} placeholder="Optional" />
+      </Field>
+
+      <Button type="submit" variant="primary" loading={form.saving}>{form.id === "" ? "Add label" : "Save label"}</Button>
+      <Button e:if={form.id !== ""} onclick={() => clear(form)}>Cancel</Button>
+    </form>
+
+    <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
+
+    <ul e:if={shown.labels.length > 0} class="community-issues-label-rows">
+      <li e:for={label of shown.labels} e:key={(label: LabelWithCount) => label.id} class="community-issues-label-row">
+        <div class="community-issues-label-what">
+          <Badge variant={label.color}>{label.name}</Badge>
+          <span e:if={label.description} class="community-issues-label-about">{label.description}</span>
+        </div>
+
+        <a class="community-issues-label-uses" href={`${data.path}?label=${label.id}`}>{issuesText(label.issueCount)}</a>
+
+        <div class="community-issues-label-actions">
+          <Button size="sm" variant="ghost" onclick={() => startEdit(form, label)}>Edit</Button>
+          <Button size="sm" variant="ghost" onclick={() => onDelete(shown, form, label)}>Delete</Button>
+        </div>
+      </li>
+    </ul>
+
+    <p e:else class="community-issues-empty">No labels yet. Add the first one above.</p>
+  </div>
+</Labels>
