@@ -24,6 +24,7 @@ test("JSON routes", () => {
     equal(answered, {
       number: answered.number,
       url: `https://example.com/support/${answered.number}`,
+      key: "",
       status: IssueStatus.Open,
       created: true,
     });

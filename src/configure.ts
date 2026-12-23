@@ -39,6 +39,14 @@ export interface IssuesOptions {
 
   /** Where a signed-out visitor is sent to sign in. Left empty, the pages show no sign-in link. */
   signInPath?: string;
+
+  /**
+   * The secret that signs tracking keys. With one set, the tracking URL of
+   * an issue whose submitter is a name and an email address ends with
+   * `?key=<key>`, and the issue page shows the issue to whoever opens that
+   * URL. Left empty, there are no keys.
+   */
+  trackingSecret?: string;
 }
 
 /** What the authorize hook is told about the action, so it can refuse by person, by issue or by rate. */
@@ -54,6 +62,14 @@ export interface IssuesRequest {
 
   /** The request of a JSON route, so the hook can read a key from its headers. */
   request?: Request;
+
+  /**
+   * The id of the issue acted on, when the person opened the issue's page
+   * with its tracking key and the key was checked. It is left out
+   * otherwise. A hook allows Comment with a null userId only when it is
+   * set, so a submitter with no account answers on their own issue.
+   */
+  keyIssueId?: string;
 
   /**
    * True when nothing is being done: the package only asks whether the
@@ -123,6 +139,7 @@ const DEFAULTS: Required<IssuesOptions> = {
   pageSize: 25,
   defaultVisibility: IssueVisibility.Public,
   signInPath: "",
+  trackingSecret: "",
 };
 
 let options: Required<IssuesOptions> = DEFAULTS;
@@ -237,15 +254,22 @@ export function allowed(action: CommunityIssuesAction, about: Partial<IssuesRequ
 
 /**
  * The viewer of a request the hook has already allowed: the current user,
- * who is staff when the hook also allows Triage.
+ * who is staff when the hook also allows Triage, and the issue whose
+ * tracking key the request carried.
  *
  * @server
  */
 export function viewerOf(about: IssuesRequest): Viewer {
-  return {
+  const viewer: Viewer = {
     userId: about.userId,
     staff: allowed(CommunityIssuesAction.Triage, about),
   };
+
+  if (about.keyIssueId !== undefined) {
+    viewer.keyIssueId = about.keyIssueId;
+  }
+
+  return viewer;
 }
 
 /**

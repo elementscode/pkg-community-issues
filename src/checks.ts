@@ -53,10 +53,20 @@ export function checkedEmail(text: unknown): string | null {
   return email;
 }
 
-/** The viewer with a user id that has the shape of an id, or nobody. */
+/**
+ * The viewer with a user id that has the shape of an id, or nobody. The id
+ * of the issue whose tracking key the viewer holds is kept when it has the
+ * shape of an id.
+ */
 export function checkedViewer(viewer: Viewer): Viewer {
-  return {
+  const checked: Viewer = {
     userId: isId(viewer?.userId) ? viewer.userId : null,
     staff: viewer?.staff === true,
   };
+
+  if (isId(viewer?.keyIssueId)) {
+    checked.keyIssueId = viewer.keyIssueId;
+  }
+
+  return checked;
 }

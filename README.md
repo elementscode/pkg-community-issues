@@ -81,8 +81,28 @@ that takes an issue's number throws the same `NotFoundError` as for a
 number no issue has, the lists and the counts leave the issue out, and
 `referenceFor` returns `null`.
 
-A submitter who is a name and an email address has no user id, so only
-staff read that submitter's private issue.
+A submitter who is a name and an email address has no user id and cannot
+sign in. With the `trackingSecret` option set, that submitter's issue has a
+tracking key: the HMAC-SHA256 of the issue's id with the secret, in
+base64url. The tracking URL ends with `?key=<key>`. It is the address the
+new issue form opens after a submit, the `url` that `submitIssue` returns
+and the `url` in both emails. Whoever opens the issue page at that address
+reads the issue as its submitter does, private or not, and sees the comment
+form. A comment sent from it has the name and the email address the issue
+was submitted with, and it moves an issue that waits on the customer back
+to `open`. The key holder sees no button to edit, close or triage, and the
+functions behind those buttons refuse. The key opens no other issue. A
+wrong key, a missing key and a removed issue get the same `NotFoundError`
+as before.
+
+The `authorize` hook is still called: `Read` for the page, and `Comment`
+for the comment with `about.keyIssueId` set. An app that lets a submitter
+with no account answer returns `true` for `Comment` when `about.userId` is
+`null` and `about.keyIssueId` is set.
+
+With `trackingSecret` empty there are no keys, and only staff read the
+private issue of a submitter with no account. An issue submitted by a
+signed-in user never has a key: its submitter signs in to read it.
 
 ## configure
 
@@ -100,6 +120,7 @@ configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
 | `pageSize` | `number` | `25` | How many issues a list page shows. |
 | `defaultVisibility` | `IssueVisibility` | `IssueVisibility.Public` | The visibility of an issue whose submitter did not choose one. |
 | `signInPath` | `string` | `""` | Where a visitor who is not signed in is sent to sign in. Empty shows the words with no link. |
+| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. With one set, the tracking URL of an issue whose submitter has no account ends with `?key=<key>`, and the issue page shows the issue to whoever opens that URL. Empty means no keys. See Private Issues. |
 
 | Hook | Type | What it does |
 |---|---|---|
@@ -139,6 +160,7 @@ interface IssuesRequest {
   source: IssueSource;     // web for a page or its buttons, api for a JSON route
   issueNumber?: number;    // the issue acted on, when there is one
   request?: Request;       // the request of a JSON route
+  keyIssueId?: string;     // the issue's id, when the person holds its tracking key
   probe: boolean;          // true when the package only asks, to decide which buttons to show
 }
 ```
@@ -166,7 +188,7 @@ a template with one `data` attribute. The app writes the route and the
 | Folder | Tag | Data type | Route in the app | Menu label | Icon | What `load` checks and reads |
 |---|---|---|---|---|---|---|
 | `issues` | `<Issues>` | `IssuesData` | `<path>` | Issues | `inbox` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
-| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | | | `Read`. `req.params.number`. Throws `NotFoundError` for an issue the viewer cannot read. |
+| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | | | `Read`. `req.params.number` and `req.query.key`. With the issue's tracking key in `key`, the viewer reads the issue as its submitter does and `data.key` holds the key. Throws `NotFoundError` for an issue the viewer cannot read. |
 | `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | New issue | `plus` | `Create`. With nobody signed in the form asks for a name and an email address. |
 | `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | My issues | `user` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
 | `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | Labels | `list` | `Triage`. |
@@ -232,6 +254,7 @@ Every function that takes an issue's number also takes a `Viewer`:
 interface Viewer {
   userId: string | null;   // null is nobody signed in
   staff: boolean;          // staff read every issue
+  keyIssueId?: string;     // the one issue read by its tracking key; the issue page sets it
 }
 ```
 
@@ -243,7 +266,7 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 | Function | What it does |
 |---|---|
 | `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. |
-| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, url, status, created }`. With a `clientKey`, a second call with the same key returns the first issue with `created: false`. |
+| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, url, key, status, created }`. `key` is the issue's tracking key, or `""` when it has none. With a `clientKey`, a second call with the same key returns the first issue with `created: false`. |
 | `issueStatus(number, viewer): IssueStatusReport` | Where an issue stands: its status, when it last changed, its count of comments and its URL. |
 | `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. |
 | `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. The filter has `open`, `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. |
@@ -290,7 +313,9 @@ sends no email and builds no HTML string.
 
 Both data types have `to`, `submitterUserId`, `name`, `subject`, `number`,
 `title` and `url`. `url` is the address of the issue's page, the tracking
-link, from the `siteUrl` and `path` options. `to` is the address the
+link, from the `siteUrl` and `path` options. For a submitter with no
+account it ends with `?key=<key>` when the `trackingSecret` option is set.
+`to` is the address the
 submitter gave. It is `null` when the submitter is a signed-in user, and
 the app then reads the address of `submitterUserId` from its own users.
 `IssueStatusChangedData` also has `status`, `statusName`, `fromStatusName`
@@ -357,8 +382,10 @@ user id, or `null`. Each hook is called inside the package's `db.tx()`, and
 issue is committed schedules a job in the hook, as `elements man email`
 shows.
 
-Only a signed-in submitter and staff open a private issue's page. See
-Private Issues.
+A signed-in submitter and staff open a private issue's page from the link.
+A submitter with no account opens it too when the `trackingSecret` option
+is set, because the link carries the issue's tracking key. See Private
+Issues.
 
 ## Submitting From an Agent or Another System
 
@@ -398,10 +425,15 @@ It answers 201, or 200 when the key was used before:
 {
   "number": 128,
   "url": "https://example.com/issues/128",
+  "key": "",
   "status": "open",
   "created": true
 }
 ```
+
+`key` in the answer is the issue's tracking key, which `url` then ends
+with. It is `""` when the app set no `trackingSecret` and when the caller
+is a signed-in user. It is not the `key` the request sent.
 
 ```bash Terminal
 curl -X POST https://example.com/api/issues \
@@ -597,6 +629,7 @@ communityIssues: {
   siteUrl: "https://example.com",
   defaultVisibility: "private",
   signInPath: "/account/sign-in",
+  trackingSecret: env("ISSUES_TRACKING_SECRET", ""),
 },
 ```
 

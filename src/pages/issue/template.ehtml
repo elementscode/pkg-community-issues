@@ -119,14 +119,14 @@ async function run(shown: Shown, state: PageState, name: string, action: () => I
   }
 }
 
-async function onComment(shown: Shown, state: PageState): Promise<void> {
+async function onComment(data: IssueData, shown: Shown, state: PageState): Promise<void> {
   if (state.comment.trim() === "") {
     state.error = "Write a comment first.";
 
     return;
   }
 
-  if (await run(shown, state, "comment", () => postComment(shown.view.number, state.comment))) {
+  if (await run(shown, state, "comment", () => postComment(shown.view.number, state.comment, data.key))) {
     state.comment = "";
   }
 }
@@ -364,7 +364,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
           </li>
         </ol>
 
-        <form e:if={shown.view.canComment} class="community-issues-compose" onsubmit={() => onComment(shown, state)}>
+        <form e:if={shown.view.canComment} class="community-issues-compose" onsubmit={() => onComment(data, shown, state)}>
           <Field label="Add a comment" reserveError={false}>
             <Textarea name="comment" value={state.comment} rows={4} placeholder="Write a comment. Markdown works." />
           </Field>

@@ -1,4 +1,4 @@
-import { issueUrl } from "./configure";
+import { trackingUrl } from "./key";
 import {
   Issue,
   IssueReceivedData,
@@ -14,8 +14,9 @@ import {
 
 /**
  * What the email to the submitter of a new issue says: the issue's number
- * and title, and the address of the page where its status is shown. An app
- * calls it in its `onOpened` hook.
+ * and title, and the address of the page where its status is shown, which
+ * ends with the tracking key of an issue that has one. An app calls it in
+ * its `onOpened` hook.
  *
  * @server
  */
@@ -27,7 +28,7 @@ export function issueReceivedData(issue: Issue): IssueReceivedData {
     subject: `We received issue #${issue.number}: ${issue.title}`,
     number: issue.number,
     title: issue.title,
-    url: issueUrl(issue.number),
+    url: trackingUrl(issue),
   };
 }
 
@@ -47,7 +48,7 @@ export function issueStatusChangedData(issue: Issue, from: IssueStatus): IssueSt
     subject: `Issue #${issue.number} is now ${statusName(issue.status).toLowerCase()}: ${issue.title}`,
     number: issue.number,
     title: issue.title,
-    url: issueUrl(issue.number),
+    url: trackingUrl(issue),
     status: issue.status,
     statusName: statusName(issue.status),
     fromStatusName: statusName(from),

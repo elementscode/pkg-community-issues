@@ -136,6 +136,13 @@ export interface Viewer {
 
   /** Whether the viewer is staff, who read every issue. */
   staff: boolean;
+
+  /**
+   * The id of the one issue the viewer reads as its submitter does, because
+   * the request carried that issue's tracking key. It is set only after the
+   * key was checked against the issue.
+   */
+  keyIssueId?: string;
 }
 
 /** A row of communityIssues.issues. */
@@ -197,6 +204,12 @@ export interface SubmittedIssue {
 
   /** The address of the issue's page, where its status is shown. */
   url: string;
+
+  /**
+   * The issue's tracking key, which `url` ends with, or "" when the
+   * submitter is a signed-in user or the app set no trackingSecret.
+   */
+  key: string;
   status: IssueStatus;
 
   /** False when the clientKey had been used and the first issue is returned. */

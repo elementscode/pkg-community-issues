@@ -1,6 +1,7 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedId, checkedNumber, checkedViewer, isId, typed } from "./checks";
 import { issueUrl, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
+import { KeyedIssue, isTrackingKey, trackingKey, trackingUrl } from "./key";
 import {
   CLOSE_REASONS,
   CloseReason,
@@ -65,8 +66,9 @@ export function issueColumns(): Sql {
 /**
  * The condition that holds for the issues a viewer can read, for a query
  * that reads communityIssues.issues as `i`. Staff read every issue. Anyone
- * else reads the public issues and the ones they submitted, and none that
- * was removed. Every query that reads an issue uses this one condition.
+ * else reads the public issues, the ones they submitted and the one whose
+ * tracking key they hold, and none that was removed. Every query that
+ * reads an issue uses this one condition.
  *
  * @server
  */
@@ -77,11 +79,42 @@ export function readableBy(viewer: Viewer): Sql {
     return sql`true`;
   }
 
-  if (who.userId === null) {
-    return sql`(i.visibility = 'public' and i.removedAt is null)`;
+  const theirs: Sql[] = [sql`i.visibility = 'public'`];
+
+  if (who.userId !== null) {
+    theirs.push(sql`i.submitterUserId = ${who.userId}`);
   }
 
-  return sql`((i.visibility = 'public' or i.submitterUserId = ${who.userId}) and i.removedAt is null)`;
+  if (who.keyIssueId !== undefined) {
+    theirs.push(sql`i.id = ${who.keyIssueId}`);
+  }
+
+  return sql`((${sql.join(theirs, sql` or `)}) and i.removedAt is null)`;
+}
+
+/**
+ * The id of the issue with a number when `key` is that issue's tracking
+ * key, and undefined for any other key, for no key, and while the app has
+ * set no trackingSecret. The caller puts the id in the viewer's
+ * keyIssueId, and readableBy then lets the viewer read that one issue.
+ *
+ * @server
+ */
+export function issueIdForKey(number: unknown, key: unknown): string | undefined {
+  if (typeof key !== "string" || key === "" || issuesOptions().trackingSecret === "") {
+    return undefined;
+  }
+
+  const issue = db.query<KeyedIssue>`
+    select
+      i.id,
+      i.number::int as number,
+      i.submitterUserId
+    from communityIssues.issues i
+    where i.number = ${checkedNumber(number)}
+  `.first();
+
+  return issue && isTrackingKey(issue, key) ? issue.id : undefined;
 }
 
 /* The number of an issue's comments that are not removed. */
@@ -379,7 +412,8 @@ export function openIssue(input: NewIssue): Issue {
 
 /**
  * Submits an issue for a program or an agent, and returns its number and
- * the address where its status is shown. With a clientKey, a second call
+ * the address where its status is shown, which ends with the issue's
+ * tracking key when it has one. With a clientKey, a second call
  * with the same key returns the first issue and files nothing, so a caller
  * that sends a submission again after a timeout never files a duplicate.
  * It checks no access.
@@ -402,14 +436,23 @@ export function submitIssue(input: NewIssue): SubmittedIssue {
       `.first();
 
       if (filed) {
-        return { number: filed.number, url: issueUrl(filed.number), status: filed.status, created: false };
+        return submitted(filed, false);
       }
     }
 
-    const issue = openIssue(input);
-
-    return { number: issue.number, url: issueUrl(issue.number), status: issue.status, created: true };
+    return submitted(openIssue(input), true);
   });
+}
+
+/* What submitIssue returns for an issue. */
+function submitted(issue: Issue, created: boolean): SubmittedIssue {
+  return {
+    number: issue.number,
+    url: trackingUrl(issue),
+    key: trackingKey(issue),
+    status: issue.status,
+    created,
+  };
 }
 
 /**

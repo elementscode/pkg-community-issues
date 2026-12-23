@@ -5,6 +5,7 @@ import {
   assign,
   editIssue,
   findIssue,
+  issueIdForKey,
   removeIssue,
   restoreIssue,
   setLabels,
@@ -94,15 +95,40 @@ export function createIssue(form: IssueForm): SubmittedIssue {
   });
 }
 
+/* What the hook is told of a comment on an issue: the issue's number and,
+   when `key` is that issue's tracking key, the issue's id. With a key, Read
+   is authorized before the issue is read to check the key, as the issue
+   page does. A key that is not the issue's changes nothing. */
+function commentAbout(number: number, key: string): Partial<IssuesRequest> {
+  if (key === "") {
+    return { issueNumber: number };
+  }
+
+  authorize(CommunityIssuesAction.Read, { issueNumber: number });
+
+  const keyIssueId = issueIdForKey(number, key);
+
+  return keyIssueId === undefined ? { issueNumber: number } : { issueNumber: number, keyIssueId };
+}
+
 /**
- * Adds the current user's comment to an issue.
+ * Adds the current user's comment to an issue. With the issue's tracking
+ * key and nobody signed in, the comment is the submitter's: its author is
+ * the name and the email address the issue was submitted with.
  *
  * @rpc
  */
-export function postComment(number: number, body: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Comment, number);
+export function postComment(number: number, body: string, key: string = ""): IssueView {
+  const about = authorize(CommunityIssuesAction.Comment, commentAbout(number, key));
+  const viewer = viewerOf(about);
 
-  commentOn(number, body, viewer);
+  if (viewer.userId === null && viewer.keyIssueId !== undefined) {
+    const issue = findIssue(number, viewer);
+
+    commentOn(number, body, viewer, { name: issue.submitterName, email: issue.submitterEmail });
+  } else {
+    commentOn(number, body, viewer);
+  }
 
   return issueView(number, about);
 }

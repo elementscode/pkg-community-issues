@@ -28,7 +28,8 @@ const VISIBILITY_CHOICES = [
   { value: IssueVisibility.Private, label: "Private: only you and staff" },
 ];
 
-/* Submits the form and opens the new issue. */
+/* Submits the form and opens the new issue, with its tracking key in the
+   address when it has one, so a submitter with no account can read it. */
 async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void> {
   form.saving = true;
   form.error = "";
@@ -42,7 +43,9 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
       email: form.email,
     });
 
-    redirect(`${data.path}/${submitted.number}`);
+    const page = `${data.path}/${submitted.number}`;
+
+    redirect(submitted.key === "" ? page : `${page}?key=${submitted.key}`);
   } catch (err) {
     form.error = err instanceof Error && err.message ? err.message : "The issue was not submitted. Try again.";
     form.saving = false;
