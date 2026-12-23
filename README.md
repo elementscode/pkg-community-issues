@@ -12,10 +12,10 @@ a name for a user id, and an `authorize` hook that decides who may do what.
 
 ## Integration
 
-Each example below is copied from a reference app that builds with this
-package, and says which one. Most are from the services app, where a client
+Each example below is copied from a scaffold that builds with this
+package, and says which one. Most are from the services scaffold, where a client
 files a support request in a portal and staff answer it. Names that start
-with `#app/` are that app's own files.
+with `#app/` are that scaffold's own files.
 
 ### Install
 
@@ -26,9 +26,9 @@ elements install @elements/community-issues
 The build applies the package's migration, which creates the
 `communityIssues` schema.
 
-### Config
+### Config Keys
 
-From the services app:
+From the services scaffold:
 
 ```jsoc config.jsoc
 communityIssues: {
@@ -43,7 +43,7 @@ communityIssues: {
 argument of `env()`, the local address of the app. Production needs
 `APP_URL` set to the site's public address, such as `https://example.com`.
 
-Two more keys are for an app that uses what they turn on. The store app
+Two more keys are for an app that uses what they turn on. The store scaffold
 lets a shopper with no account file a request and follow it by a link, so
 it sets the secret that signs the link's key:
 
@@ -55,12 +55,12 @@ Development runs on the second argument. Production needs `SUPPORT_SECRET`
 set to a long random string. With the key left out, no issue has a tracking
 key.
 
-The SaaS app mounts the JSON API and sets where: `apiPath: "/api"`, which
+The SaaS scaffold mounts the JSON API and sets where: `apiPath: "/api"`, which
 is also the default.
 
 ### Setup
 
-From the services app:
+From the services scaffold:
 
 ```ts setup/packages.ts
 import config from "#config";
@@ -91,7 +91,7 @@ The options are cast to `IssuesOptions` because `config.jsoc` types
 `defaultVisibility` as a string and the package types the option as the
 `IssueVisibility` enum.
 
-The `authorize` hook returns `true` to allow an action. The services app
+The `authorize` hook returns `true` to allow an action. The services scaffold
 keeps one row of roles for each action. A signed-in client files, reads and
 answers requests, and the package itself shows a private request only to
 its submitter and to staff. Staff are the people the hook allows `Triage`:
@@ -124,7 +124,7 @@ signed-in user passes. Both are exported from the app's
 
 ### Routes
 
-From the services app. Staff triage every request under `/b/support`, the
+From the services scaffold. Staff triage every request under `/b/support`, the
 `path` option. The fixed paths are routed before the one that takes a
 number:
 
@@ -188,7 +188,7 @@ The other wrappers have the same two files with the folder, tag and data
 type of their row in the Pages table.
 
 The same pages can be routed a second time under another path. The
-services app shows a client their own requests in its portal with three
+services scaffold shows a client their own requests in its portal with three
 more routes, and each wrapper sets `path` on the data, so the links of the
 page stay in the portal:
 
@@ -221,7 +221,7 @@ export default function route(req: Request, res: Response) {
 `currentViewer` is the app's function that says who is signed in, for the
 header of its customer site.
 
-The JSON API is a router. The SaaS app mounts it at its `apiPath` option:
+The JSON API is a router. The SaaS scaffold mounts it at its `apiPath` option:
 
 ```ts index.ts
 import { router as issuesRouter } from "@elements/community-issues/router";
@@ -230,7 +230,7 @@ app.route("/api/*", issuesRouter);
 ```
 
 The package calls `authorize` for each API request with `source` set to
-`IssueSource.Api` and the request. The SaaS app's hook allows an API
+`IssueSource.Api` and the request. The SaaS scaffold's hook allows an API
 request that carries the app's token, and reads its table for a page:
 
 ```ts app/shared/guard.ts
@@ -261,12 +261,12 @@ export function authorizeCommunityIssues(
 
 `config.supportApiToken` is the app's own key,
 `supportApiToken: env("SUPPORT_API_TOKEN", "")`. With it empty the API
-refuses every request. `isOpenTo` and `COMMUNITY_ISSUES` are the SaaS app's
+refuses every request. `isOpenTo` and `COMMUNITY_ISSUES` are the SaaS scaffold's
 table of who each action is open to, in the same file.
 
 ### Menu
 
-From the services app. The menu is the `AREAS` list of the app's
+From the services scaffold. The menu is the `AREAS` list of the app's
 `app/shared/templates/site-layout/index.ehtml`, and the tracker's two
 entries are its Support area:
 
@@ -275,14 +275,14 @@ entries are its Support area:
 { page: "labels", label: "Labels", href: "/b/support/labels", icon: "list", audience: "staff" },
 ```
 
-`audience` is a field of the services app's own menu: who sees the entry.
+`audience` is a field of the services scaffold's own menu: who sees the entry.
 The page of one issue, the new issue page and the page of a person's own
 issues have no entry: the issues page links to them.
 
-### Connections
+### Hooks
 
 **`@elements/auth`, through `currentUserId`, `user` and `assignees`.** The
-package has no users table. From the services app:
+package has no users table. From the services scaffold:
 
 ```ts app/shared/support/requests.ts
 import * as auth from "@elements/auth";
@@ -320,8 +320,8 @@ role.
 **`@elements/email`, through `onOpened` and `onStatusChanged`.** The
 package writes the body of each email and the app wraps the body in an
 `@email` template of its own. Each hook runs inside the transaction that
-writes the issue, so the store app's hooks schedule a job, and the job
-sends after the issue is committed. From the store app:
+writes the issue, so the store scaffold's hooks schedule a job, and the job
+sends after the issue is committed. From the store scaffold:
 
 ```ts setup/packages.ts
 onOpened: (issue) => {
@@ -342,8 +342,8 @@ onStatusChanged: (issue, from) => {
 },
 ```
 
-The two hooks are members of the store app's `communityIssues.configure`
-call. `SendRequestEmailJob` is the store app's job. The data's `to` is the
+The two hooks are members of the store scaffold's `communityIssues.configure`
+call. `SendRequestEmailJob` is the store scaffold's job. The data's `to` is the
 address a submitter with no account gave. It is `null` for a signed-in
 submitter, and the job then reads the address of `submitterUserId`:
 
@@ -431,7 +431,7 @@ export class SendRequestEmailJob extends Job<SendRequestEmailFields> {
 ```
 
 `RequestReceivedEmail` and `RequestStatusChangedEmail` are the app's
-`@email` templates around the package's two bodies. The services app's
+`@email` templates around the package's two bodies. The services scaffold's
 template of the first:
 
 ```ehtml app/emails/issue-received/index.ehtml
@@ -471,7 +471,7 @@ The status email is the same with `IssueStatusChangedData` and
 `onReferenced` hooks.** A post of the discussion board that says `#12`
 shows issue 12 as a link with the issue's title and status, and the issue's
 timeline says which thread mentioned it. Neither package imports the other.
-From the SaaS app:
+From the SaaS scaffold:
 
 ```ts app/shared/community.ts
 import * as auth from "@elements/auth";
@@ -515,7 +515,7 @@ communityDiscuss.configure(config.communityDiscuss, {
 });
 ```
 
-The SaaS app's call passes its other hooks too, which the README of
+The SaaS scaffold's call passes its other hooks too, which the README of
 `@elements/community-discuss` shows. The loop is a `for`, not a `map`,
 because `referenceFor` reads the database and the build waits for a call in
 a loop.
