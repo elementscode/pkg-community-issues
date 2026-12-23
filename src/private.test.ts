@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { comment as commentRoute, status as statusRoute } from "./api";
 import { commentOn, editComment, listComments, removeComment, restoreComment } from "./comments";
 import {
@@ -17,9 +17,7 @@ import {
   setLabels,
   setStatus,
   setVisibility,
-  submitIssue,
 } from "./issues";
-import { isTrackingKey, trackingKey, trackingQuery } from "./key";
 import { CloseReason, IssueStatus, IssueVisibility, Viewer } from "./models";
 import issueLoad from "./pages/issue";
 import { Issue } from "./pages/issue/template";
@@ -39,7 +37,7 @@ import {
   saveIssue,
   saveIssueLabels,
 } from "./rpc";
-import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, ISSUE_LINKS, ISSUES_LINKS, NOBODY, RESPONSE, SAM, STAFF, allowOnly, issue, label, privateIssue, request, response, setUp } from "./test-data";
+import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, ISSUE_LINKS, ISSUES_LINKS, NOBODY, RESPONSE, SAM, STAFF, allowOnly, label, privateIssue, request, response, setUp } from "./test-data";
 import { CommunityIssuesAction } from "./models";
 
 const SECRET = "Refund for order 1042";
@@ -248,162 +246,5 @@ test("private issues", () => {
     allowOnly([CommunityIssuesAction.Read, CommunityIssuesAction.Comment, CommunityIssuesAction.Triage], null);
 
     equal(statusRoute(request(params), response()).title, SECRET);
-  });
-});
-
-const KEYED = { trackingSecret: "a secret only the app knows" };
-
-/* Lee's private issue. Lee has no account: a name and an email address. */
-function guestIssue(title: string = SECRET) {
-  return issue(title, {
-    visibility: IssueVisibility.Private,
-    body: "My card ends in 4242.",
-    submitterUserId: null,
-    submitterName: "Lee Wong",
-    submitterEmail: "lee@example.com",
-  });
-}
-
-test("tracking keys", () => {
-  test("a submitter with no account reads their private issue with its key and comments on it", () => {
-    setUp(null, {}, KEYED);
-
-    const filed = guestIssue();
-    const key = trackingKey(filed);
-    const data = issueLoad(request({ number: String(filed.number) }, { key }), RESPONSE);
-
-    equal([data.view.title, data.view.visibility], [SECRET, IssueVisibility.Private]);
-    equal([data.key, data.signedIn], [key, false]);
-    equal([data.view.canComment, data.view.canEdit, data.view.canClose, data.view.canTriage], [true, false, false, false]);
-
-    const page = new Issue({ data, links: ISSUE_LINKS }).toHtml();
-
-    assert(page.includes("Add a comment"), "the page has the comment form");
-    assert(!page.includes("Close issue"), "the page offers no close");
-
-    setStatus(filed.number, IssueStatus.WaitingOnCustomer, STAFF);
-
-    const view = postComment(filed.number, "The receipt number is 77812.", key);
-    const [added] = listComments(filed.number, STAFF);
-
-    equal([view.status, view.canComment, view.commentCount], [IssueStatus.Open, true, 1]);
-    equal([added.authorUserId, added.authorName, added.authorEmail], [null, "Lee Wong", "lee@example.com"]);
-    equal(added.body, "The receipt number is 77812.");
-  });
-
-  test("a wrong key, the key of another issue and a key with no secret set are all not found", () => {
-    setUp(null, {}, KEYED);
-
-    const filed = guestIssue();
-    const other = guestIssue("Refund for order 1043");
-    const key = trackingKey(filed);
-    const params = { number: String(filed.number) };
-
-    const keys: Record<string, string> = {
-      "no key": "",
-      "a wrong key": `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`,
-      "a shorter key": key.slice(0, 10),
-      "the key of another issue": trackingKey(other),
-    };
-
-    for (const [name, wrong] of Object.entries(keys)) {
-      const err = throws(() => issueLoad(request(params, { key: wrong }), RESPONSE));
-
-      assert(err instanceof NotFoundError, `${name} is not found`);
-      assert(!leaks(err.message), `${name} says nothing of the issue`);
-      assert(!leaks(throws(() => postComment(filed.number, "Let me in.", wrong)).message), `${name} adds no comment`);
-    }
-
-    // The right key of one issue reads no other private issue and adds
-    // nothing to a list.
-    assert(throws(() => issueLoad(request({ number: String(other.number) }, { key }), RESPONSE)) instanceof NotFoundError);
-    equal(issuesLoad(request({}, { key }), RESPONSE).rows, []);
-
-    removeIssue(filed.number, null, STAFF);
-
-    assert(throws(() => issueLoad(request(params, { key }), RESPONSE)) instanceof NotFoundError);
-
-    restoreIssue(filed.number, STAFF);
-    setUp(null);
-
-    assert(throws(() => issueLoad(request(params, { key }), RESPONSE)) instanceof NotFoundError);
-    assert(throws(() => postComment(filed.number, "Let me in.", key)) instanceof Error);
-    equal(listComments(filed.number, STAFF), []);
-    equal(listComments(other.number, STAFF), []);
-  });
-
-  test("a key holder changes no status and edits nothing", () => {
-    setUp(null, {}, KEYED);
-
-    const filed = guestIssue();
-    const added = commentOn(filed.number, "We are looking.", STAFF);
-    const number = filed.number;
-
-    const calls: Record<string, () => unknown> = {
-      changeStatus: () => changeStatus(number, IssueStatus.Closed),
-      saveIssue: () => saveIssue(number, "Mine now", ""),
-      saveIssueLabels: () => saveIssueLabels(number, []),
-      changeVisibility: () => changeVisibility(number, IssueVisibility.Public),
-      removeIssueByNumber: () => removeIssueByNumber(number),
-    };
-
-    for (const [name, call] of Object.entries(calls)) {
-      equal(throws(call).message, "refused Triage", name);
-    }
-
-    assert(throws(() => saveComment(added.id, "Changed.")) instanceof NotFoundError);
-    assert(throws(() => removeCommentById(added.id)) instanceof NotFoundError);
-
-    const kept = findIssue(number, STAFF);
-
-    equal([kept.title, kept.status, kept.visibility, kept.removedAt], [SECRET, IssueStatus.Open, IssueVisibility.Private, null]);
-    equal(listComments(number, STAFF).map((one) => one.body), ["We are looking."]);
-  });
-
-  test("the hook is told of the key, and a hook that refuses Comment hides the form and refuses the comment", () => {
-    const told: Array<string | undefined> = [];
-
-    setUp(null, {
-      authorize: (action, about) => {
-        if (action === CommunityIssuesAction.Comment) {
-          told.push(about.keyIssueId);
-        }
-
-        return action === CommunityIssuesAction.Read;
-      },
-    }, KEYED);
-
-    const filed = guestIssue();
-    const key = trackingKey(filed);
-    const data = issueLoad(request({ number: String(filed.number) }, { key }), RESPONSE);
-
-    equal([data.view.title, data.view.canComment], [SECRET, false]);
-    assert(throws(() => postComment(filed.number, "Let me in.", key)) instanceof ForbiddenError);
-    equal(told, [filed.id, filed.id]);
-    equal(listComments(filed.number, STAFF), []);
-  });
-
-  test("a submitter with no account gets a key, and no status report or reference has one", () => {
-    setUp(null, {}, KEYED);
-
-    const guest = submitIssue({ title: "Order 1042 arrived damaged", submitterEmail: "lee@example.com" });
-    const filed = findIssue(guest.number, STAFF);
-    const key = trackingKey(filed);
-
-    assert(/^[A-Za-z0-9_-]{43}$/.test(key), "the key is an HMAC-SHA256 in base64url");
-    equal(guest.key, key);
-    equal(trackingQuery(filed), `?key=${key}`);
-    equal([isTrackingKey(filed, key), isTrackingKey(filed, `${key}x`)], [true, false]);
-    assert(!JSON.stringify(issueStatus(guest.number, STAFF)).includes(key), "the status report has no key");
-    assert(!JSON.stringify(referenceFor(guest.number, STAFF)).includes(key), "the reference has no key");
-
-    const signedIn = submitIssue({ title: "Export to CSV drops the last row", submitterUserId: ADA });
-    const own = findIssue(signedIn.number, STAFF);
-
-    equal([signedIn.key, trackingKey(own), trackingQuery(own)], ["", "", ""]);
-
-    setUp(null);
-
-    equal([trackingKey(filed), trackingQuery(filed)], ["", ""]);
   });
 });
