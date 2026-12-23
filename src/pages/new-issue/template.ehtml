@@ -32,6 +32,10 @@ const VISIBILITY_CHOICES = [
    address when it has one, so a submitter with no account can read it. The
    button is no longer saving when the browser leaves. */
 async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void> {
+  if (form.saving) {
+    return;
+  }
+
   form.saving = true;
   form.error = "";
 

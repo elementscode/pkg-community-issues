@@ -77,6 +77,10 @@ function issuesText(count: number): string {
 }
 
 async function onSave(shown: Shown, form: LabelForm): Promise<void> {
+  if (form.saving) {
+    return;
+  }
+
   form.saving = true;
   form.error = "";
 

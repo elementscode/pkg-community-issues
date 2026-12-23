@@ -103,6 +103,10 @@ interface Shown {
 /* Runs one action, shows the issue as the server stored it, and shows the
    server's message when the action was refused. */
 async function run(shown: Shown, state: PageState, name: string, action: () => IssueView | Promise<IssueView>): Promise<boolean> {
+  if (state.busy !== "") {
+    return false;
+  }
+
   state.busy = name;
   state.error = "";
 
