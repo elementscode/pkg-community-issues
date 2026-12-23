@@ -1,0 +1,260 @@
+import { ForbiddenError, Request } from "@elements/app";
+import {
+  Assignee,
+  Comment,
+  Issue,
+  IssueSource,
+  IssueStatus,
+  IssueVisibility,
+  IssuesAction,
+  Person,
+  Viewer,
+} from "./models";
+
+/**
+ * Plain values from the app's config.jsoc, passed as `config.communityIssues`.
+ */
+export interface IssuesOptions {
+  /** The path the app routes the issue pages under. Links in the pages start with it. */
+  path?: string;
+
+  /** The path the app mounts the JSON router at. The README's curl example posts to `<apiPath>/issues`. */
+  apiPath?: string;
+
+  /**
+   * The start of the app's address, such as "https://example.com". The
+   * tracking URL submitIssue returns is `siteUrl + path + "/" + number`.
+   * Left empty, the URL is the path alone.
+   */
+  siteUrl?: string;
+
+  /** How many issues a list page shows. */
+  pageSize?: number;
+
+  /**
+   * Who can read an issue whose submitter did not say. A support desk that
+   * receives private details sets it to "private".
+   */
+  defaultVisibility?: IssueVisibility;
+
+  /** Where a signed-out visitor is sent to sign in. Left empty, the pages show no sign-in link. */
+  signInPath?: string;
+}
+
+/** What the authorize hook is told about the action, so it can refuse by person, by issue or by rate. */
+export interface IssuesRequest {
+  /** The current user from the currentUserId hook, or null for nobody signed in. */
+  userId: string | null;
+
+  /** How the action arrived: web for a page or a page's button, api for the JSON routes. */
+  source: IssueSource;
+
+  /** The number of the issue acted on, when the action is on one issue. */
+  issueNumber?: number;
+
+  /** The request of a JSON route, so the hook can read a key from its headers. */
+  request?: Request;
+}
+
+/**
+ * Functions the app passes to the package. A plain verb is a function the
+ * app supplies, and a name that starts with `on` is an event the package
+ * reports. Each may return a promise, as a function that reads the app's
+ * database does, and the package waits for every one.
+ */
+export interface IssuesHooks {
+  /**
+   * Decides whether the action is allowed. It throws to refuse. Every
+   * page's load function, every `@rpc` function and every JSON route calls
+   * it first. With no `authorize` passed, they all refuse. Rate limits and
+   * spam checks belong in this hook: it is given who is acting, on which
+   * issue, and the request of a JSON route.
+   */
+  authorize?: (action: IssuesAction, about: IssuesRequest) => unknown;
+
+  /** The id of the current user. Null, or no hook, is nobody signed in. */
+  currentUserId?: () => string | null | Promise<string | null>;
+
+  /**
+   * The name, picture and badge of a user, for the pages. The package has
+   * no users table and reads every name from this hook. Null, or no hook,
+   * shows the person as "Member".
+   */
+  user?: (userId: string) => Person | null | Promise<Person | null>;
+
+  /** The users an issue can be assigned to. With no hook the issue page offers no assignee. */
+  assignees?: () => Assignee[] | Promise<Assignee[]>;
+
+  /** Called when an issue is submitted, in the same `db.tx()`. A throw undoes the issue. */
+  onOpened?: (issue: Issue) => unknown;
+
+  /** Called when a comment is added, in the same `db.tx()`. */
+  onCommented?: (issue: Issue, comment: Comment) => unknown;
+
+  /**
+   * Called when an issue's status changes, in the same `db.tx()`, with the
+   * status it had. An app emails the submitter from it.
+   */
+  onStatusChanged?: (issue: Issue, from: IssueStatus, byUserId: string | null) => unknown;
+
+  /** Called when an issue is closed, after onStatusChanged, in the same `db.tx()`. */
+  onClosed?: (issue: Issue, byUserId: string | null) => unknown;
+}
+
+const DEFAULTS: Required<IssuesOptions> = {
+  path: "/issues",
+  apiPath: "/api",
+  siteUrl: "",
+  pageSize: 25,
+  defaultVisibility: IssueVisibility.Public,
+  signInPath: "",
+};
+
+let options: Required<IssuesOptions> = DEFAULTS;
+
+let hooks: IssuesHooks = {};
+
+/**
+ * Sets the options and hooks. Call it in the app's setup/packages.ts, which
+ * the web server, the job worker and tests all run.
+ *
+ * @server
+ */
+export function configure(opts?: IssuesOptions, fns?: IssuesHooks): void {
+  options = { ...DEFAULTS, ...opts };
+  hooks = { ...fns };
+}
+
+/** @server */
+export function issuesOptions(): Required<IssuesOptions> {
+  return options;
+}
+
+/** @server */
+export function issuesHooks(): IssuesHooks {
+  return hooks;
+}
+
+/**
+ * Returns the value of a hook that may be async. The build awaits this
+ * call, so the functions that call hooks are written like the rest of the
+ * package, without `await`.
+ *
+ * @redirect to=settleAsync
+ */
+export function settle<T>(value: T | Promise<T>): T {
+  return value as T;
+}
+
+export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
+  return await value;
+}
+
+/**
+ * The id of the current user from the app's hook, or null with no hook.
+ *
+ * @server
+ */
+export function currentUser(): string | null {
+  return hooks.currentUserId ? settle(hooks.currentUserId()) ?? null : null;
+}
+
+/**
+ * Throws unless the app's `authorize` hook allows the action. The hook's
+ * answer is waited for, so a hook that reads the database refuses before
+ * anything is read or written. It returns what the hook was told, with the
+ * current user in it.
+ *
+ * @server
+ */
+export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = {}): IssuesRequest {
+  if (!hooks.authorize) {
+    throw new ForbiddenError(
+      "@elements/community-issues: pass an authorize function to communityIssues.configure() to allow access.",
+    );
+  }
+
+  const told: IssuesRequest = {
+    source: IssueSource.Web,
+    ...about,
+    userId: about.userId === undefined ? currentUser() : about.userId,
+  };
+
+  settle(hooks.authorize(action, told));
+
+  return told;
+}
+
+/**
+ * Whether the app's `authorize` hook allows the action. A page asks it to
+ * decide which controls to show, after its own action was authorized.
+ *
+ * @server
+ */
+export function allowed(action: IssuesAction, about: Partial<IssuesRequest> = {}): boolean {
+  try {
+    authorize(action, about);
+
+    return true;
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return false;
+    }
+
+    throw err;
+  }
+}
+
+/**
+ * The viewer of a request the hook has already allowed: the current user,
+ * who is staff when the hook also allows Triage.
+ *
+ * @server
+ */
+export function viewerOf(about: IssuesRequest): Viewer {
+  return {
+    userId: about.userId,
+    staff: allowed(IssuesAction.Triage, about),
+  };
+}
+
+/**
+ * The users an issue can be assigned to, from the app's hook, or none.
+ *
+ * @server
+ */
+export function assigneeOptions(): Assignee[] {
+  return hooks.assignees ? settle(hooks.assignees()) : [];
+}
+
+/**
+ * The name, picture and badge of each user id, from the app's user hook.
+ * The hook is called once for each different id.
+ *
+ * @server
+ */
+export function peopleOf(userIds: Array<string | null>): Map<string, Person> {
+  const people = new Map<string, Person>();
+
+  for (const userId of userIds) {
+    if (userId === null || people.has(userId)) {
+      continue;
+    }
+
+    const person = hooks.user ? settle(hooks.user(userId)) : null;
+
+    people.set(userId, person ?? { name: "Member" });
+  }
+
+  return people;
+}
+
+/**
+ * The address of an issue's page: the siteUrl option, the path option and
+ * the number.
+ *
+ * @server
+ */
+export function issueUrl(number: number): string {
+  return `${options.siteUrl.replace(/\/+$/, "")}${options.path}/${number}`;
+}
