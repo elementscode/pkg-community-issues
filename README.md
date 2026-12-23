@@ -353,7 +353,12 @@ interface CommentBody {
 }
 ```
 
-It answers 201 with `{ "id": "...", "number": 128, "createdAt": "..." }`.
+It answers 201 with
+`{ "id": "...", "number": 128, "createdAt": "2026-12-23T18:40:03.000Z" }`.
+
+The routes return dates, and a JSON caller receives each one as an ISO 8601
+string, as above. A caller whose `Accept` header names `application/ejson`
+receives Elements JSON, which keeps each one a `Date`.
 
 A route that fails throws, and the app's error handler answers: 403 when
 `authorize` refuses, 404 for an issue the caller cannot read, 422 for a

@@ -83,10 +83,11 @@ test("JSON routes", () => {
     equal(answered.url, `https://example.com/support/${filed.number}`);
     equal(answered.commentCount, 0);
 
-    // A caller in any language reads the instants: they are ISO 8601 text.
-    assert(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(answered.createdAt), "createdAt is an ISO instant");
-    assert(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(answered.lastActivityAt), "lastActivityAt is an ISO instant");
-    equal(JSON.parse(JSON.stringify(answered)), answered);
+    // The handler answers dates. The route sends each one to a JSON caller
+    // as an ISO 8601 instant.
+    assert(answered.createdAt instanceof Date, "createdAt is a date");
+    assert(answered.lastActivityAt instanceof Date, "lastActivityAt is a date");
+    assert(answered.lastActivityAt >= answered.createdAt, "the last activity is not before the issue");
     equal(Object.keys(answered).sort(), [
       "closeReason",
       "commentCount",
