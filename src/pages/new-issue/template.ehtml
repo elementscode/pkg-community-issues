@@ -4,8 +4,10 @@ import type { NewIssueData } from "./index";
 import { redirect } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
+import { PageHeader } from "@elements/ui/page-header";
 import { Textarea } from "@elements/ui/textarea";
 import { IssueVisibility } from "../../models";
 import { createIssue } from "../../rpc";
@@ -64,44 +66,44 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
   },
 )>
   <div class="community-issues-page">
-    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
-
-    <header class="community-issues-hero">
-      <div class="community-issues-hero-row">
-        <h1>New issue</h1>
-      </div>
-
-      <p class="community-issues-lede">Say what happened and what you expected. You can follow the status on the issue's page.</p>
-    </header>
+    <PageHeader
+      title={data.title}
+      description="Say what happened and what you expected. You can follow the status on the issue's page."
+      backHref={data.path}
+      backText="Issues"
+    />
 
     <form class="community-issues-new" onsubmit={() => onSubmit(data, form)}>
-      <div e:if={!data.signedIn} class="community-issues-new-who">
-        <Field label="Your name">
-          <Input name="name" value={form.name} autocomplete="name" />
+      <FormSection class="community-issues-new-fields">
+        <FormRow e:if={!data.signedIn}>
+          <Field label="Your name">
+            <Input name="name" value={form.name} autocomplete="name" />
+          </Field>
+
+          <Field label="Your email" required>
+            <Input type="email" name="email" value={form.email} autocomplete="email" required />
+          </Field>
+        </FormRow>
+
+        <Field label="Title" required>
+          <Input name="title" value={form.title} placeholder="A short summary" required />
         </Field>
 
-        <Field label="Your email" required>
-          <Input type="email" name="email" value={form.email} autocomplete="email" required />
+        <Field label="Details" description="Markdown works.">
+          <Textarea name="body" value={form.body} rows={8} placeholder="Steps, what you saw, and what you expected" />
         </Field>
-      </div>
 
-      <Field label="Title" required>
-        <Input name="title" value={form.title} placeholder="A short summary" required />
-      </Field>
+        <Field label="Who can read it" class="community-issues-new-visibility">
+          <NativeSelect name="visibility" value={form.visibility} options={VISIBILITY_CHOICES} block />
+        </Field>
 
-      <Field label="Details" description="Markdown works.">
-        <Textarea name="body" value={form.body} rows={8} placeholder="Steps, what you saw, and what you expected" />
-      </Field>
+        <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
+      </FormSection>
 
-      <Field label="Who can read it" class="community-issues-new-visibility">
-        <NativeSelect name="visibility" value={form.visibility} options={VISIBILITY_CHOICES} block />
-      </Field>
-
-      <div class="community-issues-new-actions">
+      <FormFooter class="community-issues-new-fields">
         <Button type="submit" variant="primary" loading={form.saving}>Submit issue</Button>
         <ButtonLink href={data.path} variant="ghost">Cancel</ButtonLink>
-        <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
-      </div>
+      </FormFooter>
     </form>
   </div>
 </NewIssue>

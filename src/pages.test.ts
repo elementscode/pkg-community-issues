@@ -164,7 +164,7 @@ test("pages", () => {
 
     const page = clean(new Issues({ data }).toHtml());
 
-    assert(page.includes("<h1>Issues</h1>"), "the page has its heading");
+    assert(/<h1[^>]*>Issues<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Export to CSV drops the last row"), "a row has its title");
     assert(page.includes("by Ada Park"), "a row names its submitter");
     assert(page.includes("1 comment"), "a row counts its comments");
@@ -400,7 +400,7 @@ test("pages", () => {
 
     assert(throws(() => issueLoad(request({ number: String(filed.number) }), RESPONSE)) instanceof NotFoundError);
     equal(issuesLoad(request(), RESPONSE).rows, []);
-    equal(myIssuesLoad(request(), RESPONSE).open, []);
+    equal(myIssuesLoad(request(), RESPONSE).open.rows, []);
 
     setUp(SAM);
 
@@ -441,8 +441,15 @@ test("pages", () => {
     equal(scripts("<p>hi</p><script>x</script>"), ["<script>"]);
     equal(scripts("<img alt='<img src=x onerror=alert(1)>'><p>&lt;script>onclick=x</p>"), []);
 
-    for (const page of [issuePage, listPage, allPage, minePage, labelsPage, body]) {
+    for (const page of [issuePage, minePage, labelsPage, body]) {
       runsNoScript(page);
+    }
+
+    // The Open and Closed tabs of the list are @elements/ui Tabs, which
+    // render one style tag of their own. A style tag a person typed would
+    // be a second one.
+    for (const page of [listPage, allPage]) {
+      equal(scripts(page), ["<style>"]);
     }
   });
 
@@ -473,7 +480,7 @@ test("pages", () => {
 
     const page = clean(new NewIssue({ data }).toHtml());
 
-    assert(page.includes("<h1>New issue</h1>"), "the page has its heading");
+    assert(/<h1[^>]*>New issue<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Submit issue"), "the form has its button");
     assert(!page.includes("Your email"), "a signed-in person is not asked for an email");
     linksStartWithPath(page);
@@ -500,16 +507,16 @@ test("pages", () => {
     const data = myIssuesLoad(request(), RESPONSE);
 
     equal(data.title, "My issues");
-    equal(data.open.map((row) => [row.number, row.statusName, row.isPrivate]), [
+    equal(data.open.rows.map((row) => [row.number, row.statusName, row.isPrivate]), [
       [secret.number, "Waiting on customer", true],
       [open.number, "Open", false],
     ]);
-    equal(data.closed.map((row) => [row.number, row.statusName]), [[done.number, "Resolved"]]);
+    equal(data.closed.rows.map((row) => [row.number, row.statusName]), [[done.number, "Resolved"]]);
     equal([data.signedIn, data.canCreate], [true, true]);
 
     const page = clean(new MyIssues({ data }).toHtml());
 
-    assert(page.includes("<h1>My issues</h1>"), "the page has its heading");
+    assert(/<h1[^>]*>My issues<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Refund for order 1042"), "a private issue of one's own is listed");
     assert(page.includes("Waiting on customer"), "a row has its status");
     assert(page.includes("updated just now"), "a row says when it last changed");
@@ -519,7 +526,31 @@ test("pages", () => {
 
     setUp(SAM);
 
-    equal(myIssuesLoad(request(), RESPONSE).open, []);
+    equal(myIssuesLoad(request(), RESPONSE).open.rows, []);
+  });
+
+  test("the My issues page reads one page of each list, at the page its address names", () => {
+    setUp(ADA, {}, { pageSize: 2 });
+
+    const first = issue("First");
+    const second = issue("Second");
+    const third = issue("Third");
+    const done = issue("Done");
+
+    setStatus(done.number, IssueStatus.Resolved, STAFF);
+
+    const one = myIssuesLoad(request(), RESPONSE);
+
+    equal(one.open.rows.map((row) => row.number), [third.number, second.number]);
+    equal([one.open.total, one.open.page, one.open.pageCount], [3, 1, 2]);
+    equal([one.closed.total, one.closed.page, one.closed.pageCount], [1, 1, 1]);
+
+    const two = myIssuesLoad(request({}, { page: "2", closedPage: "9" }), RESPONSE);
+
+    equal(two.open.rows.map((row) => row.number), [first.number]);
+    equal(two.open.page, 2);
+    equal([two.closed.page, two.closed.rows.map((row) => row.number)], [1, [done.number]]);
+    assert(links(new MyIssues({ data: one }).toHtml()).includes("/support/mine?page=2"), "the list links to its next page");
   });
 
   test("the My issues page asks a visitor who is not signed in to sign in", () => {
@@ -529,7 +560,7 @@ test("pages", () => {
 
     const data = myIssuesLoad(request(), RESPONSE);
 
-    equal([data.signedIn, data.open, data.closed], [false, [], []]);
+    equal([data.signedIn, data.open.rows, data.closed.rows], [false, [], []]);
 
     const page = clean(new MyIssues({ data }).toHtml());
 
@@ -552,7 +583,7 @@ test("pages", () => {
 
     const page = clean(new Labels({ data }).toHtml());
 
-    assert(page.includes("<h1>Labels</h1>"), "the page has its heading");
+    assert(/<h1[^>]*>Labels<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("1 issue"), "a label counts its issues");
     assert(page.includes("Add label"), "the form has its button");
     assert(links(page).includes(`/support?label=${bug.id}`), "a label links to its issues");

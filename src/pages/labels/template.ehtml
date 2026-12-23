@@ -4,8 +4,12 @@ import type { LabelsData } from "./index";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
+import { PageHeader } from "@elements/ui/page-header";
+import { Table, TableCell, TableHead } from "@elements/ui/table";
+import { TableFrame } from "@elements/ui/table-frame";
 import { LABEL_COLORS, LabelColor, LabelWithCount, labelColorName } from "../../models";
 import { deleteLabelRow, saveLabelRow } from "../../rpc";
 
@@ -104,51 +108,79 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
   },
 )>
   <div class="community-issues-page">
-    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
-
-    <header class="community-issues-hero">
-      <div class="community-issues-hero-row">
-        <h1>Labels</h1>
-      </div>
-
-      <p class="community-issues-lede">Labels sort issues by kind or by area. Each takes its color from the app's theme.</p>
-    </header>
+    <PageHeader
+      title={data.title}
+      description="Labels sort issues by kind or by area. Each takes its color from the app's theme."
+      backHref={data.path}
+      backText="Issues"
+    />
 
     <form class="community-issues-label-form" onsubmit={() => onSave(shown, form)}>
-      <Field label="Name" class="community-issues-label-name" reserveError={false}>
-        <Input name="name" value={form.name} placeholder="billing" required />
-      </Field>
+      <FormSection class="community-issues-label-fields">
+        <FormRow>
+          <Field label="Name" reserveError={false}>
+            <Input name="name" value={form.name} placeholder="billing" required />
+          </Field>
 
-      <Field label="Color" class="community-issues-label-color" reserveError={false}>
-        <NativeSelect name="color" value={form.color} options={COLOR_CHOICES} block />
-      </Field>
+          <Field label="Color" reserveError={false}>
+            <NativeSelect name="color" value={form.color} options={COLOR_CHOICES} block />
+          </Field>
+        </FormRow>
 
-      <Field label="Description" class="community-issues-label-description" reserveError={false}>
-        <Input name="description" value={form.description} placeholder="Optional" />
-      </Field>
+        <Field label="Description" reserveError={false}>
+          <Input name="description" value={form.description} placeholder="Optional" />
+        </Field>
 
-      <Button type="submit" variant="primary" loading={form.saving}>{form.id === "" ? "Add label" : "Save label"}</Button>
-      <Button e:if={form.id !== ""} onclick={() => clear(form)}>Cancel</Button>
+        <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
+      </FormSection>
+
+      <FormFooter class="community-issues-label-fields">
+        <Button type="submit" variant="primary" class="community-issues-label-save" loading={form.saving}>
+          {form.id === "" ? "Add label" : "Save label"}
+        </Button>
+        <Button disabled={form.id === ""} onclick={() => clear(form)}>Cancel</Button>
+      </FormFooter>
     </form>
 
-    <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
-
-    <ul e:if={shown.labels.length > 0} class="community-issues-label-rows">
-      <li e:for={label of shown.labels} e:key={(label: LabelWithCount) => label.id} class="community-issues-label-row">
-        <div class="community-issues-label-what">
-          <Badge variant={label.color}>{label.name}</Badge>
-          <span e:if={label.description} class="community-issues-label-about">{label.description}</span>
-        </div>
-
-        <a class="community-issues-label-uses" href={`${data.path}?label=${label.id}`}>{issuesText(label.issueCount)}</a>
-
-        <div class="community-issues-label-actions">
-          <Button size="sm" variant="ghost" onclick={() => startEdit(form, label)}>Edit</Button>
-          <Button size="sm" variant="ghost" onclick={() => onDelete(shown, form, label)}>Delete</Button>
-        </div>
-      </li>
-    </ul>
-
-    <p e:else class="community-issues-empty">No labels yet. Add the first one above.</p>
+    <TableFrame
+      class="community-issues-label-table"
+      total={shown.labels.length === 0 ? 0 : undefined}
+      emptyTitle="No labels yet"
+      emptyDescription="Add the first one above."
+    >
+      <Table label="Labels">
+        <table>
+          <thead>
+            <tr>
+              <TableHead>Label</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead align="end">Issues</TableHead>
+              <TableHead align="end">
+                <span class="sr-only">Edit or delete</span>
+              </TableHead>
+            </tr>
+          </thead>
+          <tbody>
+            <tr e:for={label of shown.labels} e:key={(label: LabelWithCount) => label.id}>
+              <TableCell>
+                <Badge variant={label.color}>{label.name}</Badge>
+              </TableCell>
+              <TableCell>{label.description ?? ""}</TableCell>
+              <TableCell align="end">
+                <a class="community-issues-label-uses" href={`${data.path}?label=${label.id}`}>
+                  {issuesText(label.issueCount)}
+                </a>
+              </TableCell>
+              <TableCell align="end">
+                <div class="community-issues-label-actions">
+                  <Button size="sm" variant="ghost" onclick={() => startEdit(form, label)}>Edit</Button>
+                  <Button size="sm" variant="ghost" onclick={() => onDelete(shown, form, label)}>Delete</Button>
+                </div>
+              </TableCell>
+            </tr>
+          </tbody>
+        </table>
+      </Table>
+    </TableFrame>
   </div>
 </Labels>

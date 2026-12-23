@@ -140,7 +140,8 @@ test("private issues", () => {
 
     equal([list.rows, list.counts], [[], { open: 0, closed: 0 }]);
     equal([searched.rows, searched.counts], [[], { open: 0, closed: 0 }]);
-    equal([mine.open, mine.closed], [[], []]);
+    equal([mine.open.rows, mine.closed.rows], [[], []]);
+    equal([mine.open.total, mine.closed.total], [0, 0]);
     assert(!leaks([list, searched, mine]), "no page's data has the issue");
     assert(!leaks(new Issues({ data: list }).toHtml()), "the list does not show the issue");
 
@@ -159,7 +160,7 @@ test("private issues", () => {
     equal([own.view.title, own.view.visibility], [SECRET, IssueVisibility.Private]);
     assert(new Issue({ data: own }).toHtml().includes("Private"), "the page marks the issue private");
     equal(issuesLoad(request(), RESPONSE).rows.map((row) => row.isPrivate), [true]);
-    equal(myIssuesLoad(request(), RESPONSE).open.map((row) => row.number), [filed.number]);
+    equal(myIssuesLoad(request(), RESPONSE).open.rows.map((row) => row.number), [filed.number]);
 
     setUp(SAM);
 

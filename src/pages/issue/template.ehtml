@@ -7,10 +7,12 @@ import { Avatar } from "@elements/ui/avatar";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Checkbox } from "@elements/ui/checkbox";
+import { DetailItem, DetailList } from "@elements/ui/detail-list";
 import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
 import { Label } from "@elements/ui/label";
 import { NativeSelect } from "@elements/ui/native-select";
+import { PageHeader } from "@elements/ui/page-header";
 import { Textarea } from "@elements/ui/textarea";
 import {
   CLOSE_REASONS,
@@ -225,20 +227,23 @@ function hasLabel(view: IssueView, labelId: string): boolean {
   },
 )>
   <div class="community-issues-page is-wide community-issues-issue">
-    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
+    <PageHeader
+      class="community-issues-issue-head"
+      label={`Issue #${shown.view.number}`}
+      title={shown.view.title}
+      backHref={data.path}
+      backText="Issues"
+    >
+      <Badge slot="badge" variant={shown.view.statusTone} dot>{shown.view.statusName}</Badge>
 
-    <header class="community-issues-issue-head">
-      <h1>{shown.view.title} <span class="community-issues-issue-number">#{shown.view.number}</span></h1>
-
-      <p class="community-issues-issue-meta">
-        <Badge variant={shown.view.statusTone} dot>{shown.view.statusName}</Badge>
+      <p slot="description" class="community-issues-issue-meta">
         <Badge e:if={shown.view.visibility === IssueVisibility.Private} variant="neutral">Private</Badge>
         <span>by {shown.view.submitter.name}</span>
         <span>opened {shown.view.openedAgo}</span>
         <span>updated {shown.view.updatedAgo}</span>
         <span>{commentsText(shown.view.commentCount)}</span>
       </p>
-    </header>
+    </PageHeader>
 
     <StatusSteps steps={shown.view.steps} class="community-issues-issue-steps" />
 
@@ -432,32 +437,23 @@ function hasLabel(view: IssueView, labelId: string): boolean {
           </Field>
         </div>
 
-        <dl class="community-issues-facts">
-          <div e:if={!shown.view.canTriage}>
-            <dt>Status</dt>
-            <dd>{shown.view.statusName}</dd>
-          </div>
-          <div e:if={shown.view.closeReason !== null}>
-            <dt>Closed as</dt>
-            <dd>{closeReasonName(shown.view.closeReason!)}</dd>
-          </div>
-          <div e:if={!shown.view.canTriage || data.assignees.length === 0}>
-            <dt>Assignee</dt>
-            <dd>{shown.view.assignee ? shown.view.assignee.name : "Nobody yet"}</dd>
-          </div>
-          <div>
-            <dt>Submitted by</dt>
-            <dd>{shown.view.submitter.name}</dd>
-          </div>
-          <div>
-            <dt>Received by</dt>
-            <dd>{shown.view.sourceName}</dd>
-          </div>
-          <div>
-            <dt>Last update</dt>
-            <dd>{shown.view.updatedAgo}</dd>
-          </div>
-        </dl>
+        <DetailList layout="inline" columns={1} aria-label="Details">
+          <DetailItem e:if={!shown.view.canTriage} label="Status" value={shown.view.statusName} />
+          <DetailItem
+            e:if={shown.view.closeReason !== null}
+            label="Closed as"
+            value={closeReasonName(shown.view.closeReason!)}
+          />
+          <DetailItem
+            e:if={!shown.view.canTriage || data.assignees.length === 0}
+            label="Assignee"
+            value={shown.view.assignee ? shown.view.assignee.name : null}
+            unknownLabel="Nobody yet"
+          />
+          <DetailItem label="Submitted by" value={shown.view.submitter.name} />
+          <DetailItem label="Received by" value={shown.view.sourceName} />
+          <DetailItem label="Last update" value={shown.view.updatedAgo} />
+        </DetailList>
 
         <div class="community-issues-aside-group">
           <h2 class="community-issues-aside-title">Labels</h2>

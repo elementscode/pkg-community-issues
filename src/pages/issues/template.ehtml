@@ -1,11 +1,13 @@
 import "./style.css";
 import type { IssuesData, IssuesFilter } from "./index";
-import { redirect } from "@elements/app";
 import { Button, ButtonLink } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
+import { PageHeader } from "@elements/ui/page-header";
 import { Pagination } from "@elements/ui/pagination";
+import { Tabs, TabsList, TabsTriggerLink } from "@elements/ui/tabs";
+import { ToolbarForm } from "@elements/ui/toolbar";
 import { IssueList } from "../../templates/issue-list";
 
 interface Choice {
@@ -72,98 +74,82 @@ function emptyText(data: IssuesData): string {
   return data.filter.state === "closed" ? "No issues are closed yet." : "No issues are open.";
 }
 
-/* Opens the list with the chosen filters in its address. */
-function onFilter(path: string, filter: IssuesFilter): void {
-  redirect(listUrl(path, filter));
+/* Submits the filter form when a select changes, so the list opens with
+   the chosen filters in its address. */
+function onChoose(e: Event): void {
+  (e.target as HTMLSelectElement).form?.requestSubmit();
 }
 
 /**
- * The whole content of the issues page: the heading, the search and the
- * filters, the Open and Closed tabs with their counts, the list and the
- * pager. data is what the page's load function returns.
+ * The content of the issues page: the heading, the search and the filters,
+ * the Open and Closed tabs with their counts, the list and the links to
+ * the other pages of the list. data is what the page's load function
+ * returns. The filter form is a GET form, so the filters and the page
+ * number are in the page's address.
  */
-<Issues (
-  data: IssuesData,
-  private filter: IssuesFilter = {
-    state: data.filter.state,
-    label: data.filter.label,
-    assignee: data.filter.assignee,
-    author: data.filter.author,
-    q: data.filter.q,
-  },
-)>
+<Issues (data: IssuesData)>
   <div class="community-issues-page">
-    <header class="community-issues-hero">
-      <div class="community-issues-hero-row">
-        <h1>Issues</h1>
+    <PageHeader
+      title={data.title}
+      description="Report a problem, ask for help, and follow each issue to its answer."
+    >
+      <ButtonLink e:if={data.signedIn} slot="actions" href={`${data.path}/mine`} variant="ghost">My issues</ButtonLink>
+      <ButtonLink e:if={data.canTriage} slot="actions" href={`${data.path}/labels`} variant="ghost">Labels</ButtonLink>
+      <ButtonLink e:if={data.canCreate} slot="actions" href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+    </PageHeader>
 
-        <div class="community-issues-hero-actions">
-          <ButtonLink e:if={data.signedIn} href={`${data.path}/mine`} variant="ghost">My issues</ButtonLink>
-          <ButtonLink e:if={data.canTriage} href={`${data.path}/labels`} variant="ghost">Labels</ButtonLink>
-          <ButtonLink e:if={data.canCreate} href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
-        </div>
-      </div>
+    <ToolbarForm action={data.path} label="Search issues" class="community-issues-filters">
+      <Input
+        slot="search"
+        type="search"
+        name="q"
+        value={data.filter.q}
+        placeholder="Search issues"
+        aria-label="Search issues"
+      />
 
-      <p class="community-issues-lede">Report a problem, ask for help, and follow each issue to its answer.</p>
-    </header>
+      <input e:if={data.filter.state === "closed"} type="hidden" name="state" value="closed" />
 
-    <form class="community-issues-filters" onsubmit={() => onFilter(data.path, filter)}>
-      <Field label="Search" class="community-issues-filter is-search" reserveError={false}>
-        <Input type="search" name="q" value={filter.q} placeholder="Search issues" />
+      <Field label="Label" reserveError={false}>
+        <NativeSelect name="label" value={data.filter.label} options={labelChoices(data)} onchange={onChoose} />
       </Field>
 
-      <Field label="Label" class="community-issues-filter" reserveError={false}>
-        <NativeSelect
-          name="label"
-          value={filter.label}
-          options={labelChoices(data)}
-          block
-          onchange={() => onFilter(data.path, filter)}
-        />
-      </Field>
-
-      <Field e:if={data.canTriage} label="Assignee" class="community-issues-filter" reserveError={false}>
+      <Field e:if={data.canTriage} label="Assignee" reserveError={false}>
         <NativeSelect
           name="assignee"
-          value={filter.assignee}
+          value={data.filter.assignee}
           options={assigneeChoices(data)}
-          block
-          onchange={() => onFilter(data.path, filter)}
+          onchange={onChoose}
         />
       </Field>
 
-      <Field e:if={data.signedIn} label="Submitted by" class="community-issues-filter" reserveError={false}>
-        <NativeSelect
-          name="author"
-          value={filter.author}
-          options={authorChoices()}
-          block
-          onchange={() => onFilter(data.path, filter)}
-        />
+      <Field e:if={data.signedIn} label="Submitted by" reserveError={false}>
+        <NativeSelect name="author" value={data.filter.author} options={authorChoices()} onchange={onChoose} />
       </Field>
 
-      <Button type="submit">Search</Button>
-    </form>
+      <Button slot="actions" type="submit">Search</Button>
+    </ToolbarForm>
 
-    <nav class="tab-list community-issues-tabs" aria-label="State">
-      <a
-        class={["tab", data.filter.state === "open" && "is-active"]}
-        aria-current={data.filter.state === "open" ? "page" : undefined}
-        href={listUrl(data.path, { ...data.filter, state: "open" })}
-      >
-        Open <span class="community-issues-count">{data.counts.open}</span>
-      </a>
-      <a
-        class={["tab", data.filter.state === "closed" && "is-active"]}
-        aria-current={data.filter.state === "closed" ? "page" : undefined}
-        href={listUrl(data.path, { ...data.filter, state: "closed" })}
-      >
-        Closed <span class="community-issues-count">{data.counts.closed}</span>
-      </a>
-      <a e:if={isFiltered(data.filter)} class="community-issues-clear" href={listUrl(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}>
-        Clear filters
-      </a>
-    </nav>
+    <Tabs value={data.filter.state}>
+      <div class="community-issues-tabs">
+        <TabsList label="State">
+          <TabsTriggerLink value="open" href={listUrl(data.path, { ...data.filter, state: "open" })}>
+            Open <span class="community-issues-count">{data.counts.open}</span>
+          </TabsTriggerLink>
+          <TabsTriggerLink value="closed" href={listUrl(data.path, { ...data.filter, state: "closed" })}>
+            Closed <span class="community-issues-count">{data.counts.closed}</span>
+          </TabsTriggerLink>
+        </TabsList>
+
+        <a
+          e:if={isFiltered(data.filter)}
+          class="community-issues-clear"
+          href={listUrl(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
+        >
+          Clear filters
+        </a>
+      </div>
+    </Tabs>
 
     <IssueList e:if={data.rows.length > 0} rows={data.rows} />
     <p e:else class="community-issues-empty">{emptyText(data)}</p>

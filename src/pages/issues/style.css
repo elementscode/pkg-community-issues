@@ -12,76 +12,18 @@
     max-width: calc(820px + 17rem);
   }
 
-  .community-issues-hero {
-    margin-bottom: var(--space-6);
+  .community-issues-filters {
+    margin-bottom: var(--space-5);
   }
 
-  /* The heading and its buttons on one row. The buttons wrap under the
-     heading when the two do not fit. */
-  .community-issues-hero-row {
+  /* The two tabs, and the link that clears the filters at the row's end. */
+  .community-issues-tabs {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3) var(--space-4);
-    margin-bottom: var(--space-3);
-  }
-
-  .community-issues-hero-row h1 {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .community-issues-hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .community-issues-lede {
-    max-width: 40rem;
-    margin: 0;
-    color: var(--ink-soft);
-  }
-
-  .community-issues-back {
+    gap: var(--space-2) var(--space-4);
     margin: 0 0 var(--space-3);
-    font-size: var(--text-sm);
-  }
-
-  .community-issues-back a {
-    color: var(--ink-dim);
-    text-decoration: none;
-  }
-
-  .community-issues-back a:hover {
-    color: var(--ink);
-  }
-
-  .community-issues-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-3);
-    margin-bottom: var(--space-5);
-  }
-
-  .community-issues-filter {
-    flex: 0 1 10rem;
-    min-width: 8rem;
-  }
-
-  .community-issues-filter.is-search {
-    flex: 1 1 14rem;
-  }
-
-  .community-issues-tabs {
-    margin: 0 0 var(--space-3);
-  }
-
-  .community-issues-tabs .tab {
-    text-decoration: none;
   }
 
   .community-issues-count {
@@ -91,8 +33,6 @@
   }
 
   .community-issues-clear {
-    align-self: center;
-    margin-left: auto;
     color: var(--ink-soft);
     font-size: var(--text-sm);
   }

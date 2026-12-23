@@ -2,28 +2,41 @@ import "../issues/style.css";
 import "./style.css";
 import type { MyIssuesData } from "./index";
 import { ButtonLink } from "@elements/ui/button";
+import { PageHeader } from "@elements/ui/page-header";
+import { Pagination } from "@elements/ui/pagination";
 import { IssueList } from "../../templates/issue-list";
 
+/* The address of the page with a page number for each of its two lists. */
+function mineUrl(path: string, page: number, closedPage: number): string {
+  const query: string[] = [];
+
+  if (page > 1) {
+    query.push(`page=${page}`);
+  }
+
+  if (closedPage > 1) {
+    query.push(`closedPage=${closedPage}`);
+  }
+
+  return query.length === 0 ? `${path}/mine` : `${path}/mine?${query.join("&")}`;
+}
+
 /**
- * The whole content of the My issues page: the issues the current user
+ * The content of the My issues page: the issues the current user
  * submitted, the open ones first, each with its status and when it last
- * changed. data is what the page's load function returns.
+ * changed. Each list shows one page of its issues. data is what the page's
+ * load function returns.
  */
 <MyIssues (data: MyIssuesData)>
   <div class="community-issues-page">
-    <p class="community-issues-back"><a href={data.path}>Issues</a></p>
-
-    <header class="community-issues-hero">
-      <div class="community-issues-hero-row">
-        <h1>My issues</h1>
-
-        <div class="community-issues-hero-actions">
-          <ButtonLink e:if={data.canCreate} href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
-        </div>
-      </div>
-
-      <p class="community-issues-lede">The issues you submitted, with where each one stands.</p>
-    </header>
+    <PageHeader
+      title={data.title}
+      description="The issues you submitted, with where each one stands."
+      backHref={data.path}
+      backText="Issues"
+    >
+      <ButtonLink e:if={data.canCreate} slot="actions" href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
+    </PageHeader>
 
     <p e:if={!data.signedIn} class="community-issues-gate">
       <a e:if={data.signInPath} href={data.signInPath}>Sign in</a>
@@ -33,14 +46,30 @@ import { IssueList } from "../../templates/issue-list";
 
     <div e:if={data.signedIn} class="community-issues-mine">
       <section>
-        <h2 class="community-issues-mine-title">Open <span class="community-issues-count">{data.open.length}</span></h2>
-        <IssueList e:if={data.open.length > 0} rows={data.open} updated />
+        <h2 class="community-issues-mine-title">Open <span class="community-issues-count">{data.open.total}</span></h2>
+        <IssueList e:if={data.open.total > 0} rows={data.open.rows} updated />
         <p e:else class="community-issues-empty">You have no open issues.</p>
+
+        <Pagination
+          e:if={data.open.pageCount > 1}
+          class="community-issues-pager"
+          page={data.open.page}
+          total={data.open.pageCount}
+          href={(page: number) => mineUrl(data.path, page, data.closed.page)}
+        />
       </section>
 
-      <section e:if={data.closed.length > 0}>
-        <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.length}</span></h2>
-        <IssueList rows={data.closed} updated />
+      <section e:if={data.closed.total > 0}>
+        <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.total}</span></h2>
+        <IssueList rows={data.closed.rows} updated />
+
+        <Pagination
+          e:if={data.closed.pageCount > 1}
+          class="community-issues-pager"
+          page={data.closed.page}
+          total={data.closed.pageCount}
+          href={(page: number) => mineUrl(data.path, data.open.page, page)}
+        />
       </section>
     </div>
   </div>
