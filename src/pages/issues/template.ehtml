@@ -122,8 +122,8 @@ function onChoose(e: Event): void {
       title={data.title}
       description="Report a problem, ask for help, and follow each issue to its answer."
     >
-      <ButtonLink e:if={data.signedIn} slot="actions" href={links.myIssues} variant="ghost">My issues</ButtonLink>
-      <ButtonLink e:if={data.canTriage} slot="actions" href={links.labels} variant="ghost">Labels</ButtonLink>
+      <ButtonLink e:if={data.signedIn && links.myIssues !== null} slot="actions" href={links.myIssues} variant="ghost">My issues</ButtonLink>
+      <ButtonLink e:if={data.canTriage && links.labels !== null} slot="actions" href={links.labels} variant="ghost">Labels</ButtonLink>
       <ButtonLink e:if={data.canCreate} slot="actions" href={links.newIssue} variant="primary">New issue</ButtonLink>
     </PageHeader>
 

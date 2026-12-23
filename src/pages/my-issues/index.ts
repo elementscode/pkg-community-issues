@@ -25,8 +25,12 @@ export interface MyIssuesLinks {
   /** The new issue page. A person who may submit is shown the link. */
   newIssue: string;
 
-  /** The page where a visitor signs in. A signed-out visitor is shown the link. */
-  signIn: string;
+  /**
+   * The page where a visitor signs in. A signed-out visitor is shown the
+   * link. null when the app has no sign-in page, and the page then shows
+   * "Sign in" as text.
+   */
+  signIn: string | null;
 }
 
 /**

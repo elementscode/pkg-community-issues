@@ -41,7 +41,8 @@ function mineQuery(page: number, closedPage: number): string {
     </PageHeader>
 
     <p e:if={!data.signedIn} class="community-issues-gate">
-      <a href={links.signIn}>Sign in</a>
+      <a e:if={links.signIn !== null} href={links.signIn}>Sign in</a>
+      <span e:else>Sign in</span>
       <span> to see the issues you submitted.</span>
     </p>
 

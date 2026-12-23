@@ -32,11 +32,17 @@ export interface IssuesLinks {
   /** The new issue page. A person who may submit is shown the link. */
   newIssue: string;
 
-  /** The My issues page. A signed-in person is shown the link. */
-  myIssues: string;
+  /**
+   * The My issues page. A signed-in person is shown the link. null when
+   * the app has no My issues page, and the page then draws no link to it.
+   */
+  myIssues: string | null;
 
-  /** The labels page. Only staff are shown the link. */
-  labels: string;
+  /**
+   * The labels page. Only staff are shown the link. null when the app has
+   * no labels page, and the page then draws no link to it.
+   */
+  labels: string | null;
 }
 
 /**

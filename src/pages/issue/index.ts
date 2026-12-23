@@ -10,11 +10,18 @@ export interface IssueLinks {
   /** The issues page, for the link back. */
   issues: string;
 
-  /** The labels page. Only staff are shown the link. */
-  labels: string;
+  /**
+   * The labels page. Only staff are shown the link. null when the app has
+   * no labels page, and the page then draws no link to it.
+   */
+  labels: string | null;
 
-  /** The page where a visitor signs in. A signed-out visitor who cannot comment is shown the link. */
-  signIn: string;
+  /**
+   * The page where a visitor signs in. A signed-out visitor who cannot
+   * comment is shown the link. null when the app has no sign-in page, and
+   * the page then shows "Sign in" as text.
+   */
+  signIn: string | null;
 }
 
 /**

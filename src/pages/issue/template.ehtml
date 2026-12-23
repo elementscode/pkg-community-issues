@@ -397,7 +397,8 @@ function hasLabel(view: IssueView, labelId: string): boolean {
         </form>
 
         <p e:else class="community-issues-gate">
-          <a e:if={!data.signedIn} href={links.signIn}>Sign in</a>
+          <a e:if={!data.signedIn && links.signIn !== null} href={links.signIn}>Sign in</a>
+          <span e:if={!data.signedIn && links.signIn === null}>Sign in</span>
           <span e:if={!data.signedIn}> to add a comment.</span>
           <span e:if={data.signedIn}>You cannot comment on this issue.</span>
         </p>
@@ -480,7 +481,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
             <span e:if={shown.view.labels.length === 0} class="community-issues-quiet">None</span>
           </p>
 
-          <a e:if={shown.view.canTriage} class="community-issues-aside-link" href={links.labels}>Manage labels</a>
+          <a e:if={shown.view.canTriage && links.labels !== null} class="community-issues-aside-link" href={links.labels}>Manage labels</a>
         </div>
 
         <div e:if={shown.view.canTriage} class="community-issues-aside-group">
