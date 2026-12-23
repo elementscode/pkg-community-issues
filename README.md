@@ -10,6 +10,516 @@ its own code.
 The package has no users table. The app passes a `user` hook that returns
 a name for a user id, and an `authorize` hook that decides who may do what.
 
+## Integration
+
+Each example below is copied from a reference app that builds with this
+package, and says which one. Most are from the services app, where a client
+files a support request in a portal and staff answer it. Names that start
+with `#app/` are that app's own files.
+
+### Install
+
+```bash Terminal
+elements install @elements/community-issues
+```
+
+The build applies the package's migration, which creates the
+`communityIssues` schema.
+
+### Config
+
+From the services app:
+
+```jsoc config.jsoc
+communityIssues: {
+  path: "/b/support",
+  siteUrl: env("APP_URL", "http://localhost:4100"),
+  defaultVisibility: "private",
+  signInPath: "/account/sign-in",
+},
+```
+
+`siteUrl` starts the link in the two emails. Development runs on the second
+argument of `env()`, the local address of the app. Production needs
+`APP_URL` set to the site's public address, such as `https://example.com`.
+
+Two more keys are for an app that uses what they turn on. The store app
+lets a shopper with no account file a request and follow it by a link, so
+it sets the secret that signs the link's key:
+
+```jsoc config.jsoc
+trackingSecret: env("SUPPORT_SECRET", "store-development-support-secret"),
+```
+
+Development runs on the second argument. Production needs `SUPPORT_SECRET`
+set to a long random string. With the key left out, no issue has a tracking
+key.
+
+The SaaS app mounts the JSON API and sets where: `apiPath: "/api"`, which
+is also the default.
+
+### Setup
+
+From the services app:
+
+```ts setup/packages.ts
+import config from "#config";
+import * as auth from "@elements/auth";
+import * as communityIssues from "@elements/community-issues";
+import type { IssuesOptions } from "@elements/community-issues";
+import { authorizeCommunityIssues } from "#app/shared/guard";
+import {
+  onRequestOpened,
+  onRequestStatusChanged,
+  supportAssignees,
+  supportPerson,
+} from "#app/shared/support/requests";
+
+// onCommented and onClosed are not passed: a reply is read on the request's
+// page, and a close is a change of status, which onStatusChanged reports.
+communityIssues.configure(config.communityIssues as IssuesOptions, {
+  authorize: authorizeCommunityIssues,
+  currentUserId: () => auth.currentUser()?.id ?? null,
+  user: supportPerson,
+  assignees: supportAssignees,
+  onOpened: onRequestOpened,
+  onStatusChanged: onRequestStatusChanged,
+});
+```
+
+The options are cast to `IssuesOptions` because `config.jsoc` types
+`defaultVisibility` as a string and the package types the option as the
+`IssueVisibility` enum.
+
+The `authorize` hook returns `true` to allow an action. The services app
+keeps one row of roles for each action. A signed-in client files, reads and
+answers requests, and the package itself shows a private request only to
+its submitter and to staff. Staff are the people the hook allows `Triage`:
+
+```ts app/shared/guard.ts
+import * as auth from "@elements/auth";
+import { CommunityIssuesAction } from "@elements/community-issues/models";
+import { SIGNED_IN, STAFF } from "./access";
+
+const COMMUNITY_ISSUES: Record<CommunityIssuesAction, string[]> = {
+  [CommunityIssuesAction.Read]: SIGNED_IN,
+  [CommunityIssuesAction.Create]: SIGNED_IN,
+  [CommunityIssuesAction.Comment]: SIGNED_IN,
+  [CommunityIssuesAction.Triage]: STAFF,
+};
+
+/** @server */
+export function authorizeCommunityIssues(action: CommunityIssuesAction): boolean {
+  auth.requireRoles(COMMUNITY_ISSUES[action]);
+
+  return true;
+}
+```
+
+`STAFF` is `["staff"]` and `SIGNED_IN` is an empty list of roles, which any
+signed-in user passes. Both are exported from the app's
+`app/shared/access.ts`. `auth.requireRoles` is a function of
+`@elements/auth`. It throws `AuthError` when nobody is signed in and
+`ForbiddenError` when a role is missing.
+
+### Routes
+
+From the services app. Staff triage every request under `/b/support`, the
+`path` option. The fixed paths are routed before the one that takes a
+number:
+
+```ts index.ts
+import supportIssues from "#app/pages/support/issues";
+import supportIssue from "#app/pages/support/issue";
+import supportNewIssue from "#app/pages/support/new-issue";
+import supportMyIssues from "#app/pages/support/my-issues";
+import supportLabels from "#app/pages/support/labels";
+
+app.route("/b/support", supportIssues);
+app.route("/b/support/new", supportNewIssue);
+app.route("/b/support/mine", supportMyIssues);
+app.route("/b/support/labels", supportLabels);
+app.route("/b/support/:number", supportIssue);
+```
+
+Each route is a wrapper page of two files. The wrapper calls the package's
+`load` and puts the package's template in the app's layout:
+
+```ts app/pages/support/issue/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/community-issues/pages/issue";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    shell: shellFor(req),
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml app/pages/support/issue/template.ehtml
+import "./style.css";
+import favicon from "#app/shared/assets/favicons/favicon.svg";
+import type { IssueData } from "@elements/community-issues/pages/issue";
+import { Issue } from "@elements/community-issues/pages/issue/template";
+import { Shell } from "#app/shared/site";
+import { SiteLayout } from "#app/shared/templates/site-layout";
+
+<html lang="en" class="page-support-issue" (
+  shell: Shell = { sidebarOpen: true, userName: "" },
+  data: IssueData,
+)>
+  <head>
+    <title>{data.title}</title>
+    <meta name="description" content="One support request: its status, its replies and its history.">
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+  </head>
+  <body>
+    <SiteLayout {shell} active="issues">
+      <Issue {data} />
+    </SiteLayout>
+  </body>
+</html>
+```
+
+The other wrappers have the same two files with the folder, tag and data
+type of their row in the Pages table.
+
+The same pages can be routed a second time under another path. The
+services app shows a client their own requests in its portal with three
+more routes, and each wrapper sets `path` on the data, so the links of the
+page stay in the portal:
+
+```ts index.ts
+import portalRequests from "#app/pages/portal/my-issues";
+import portalRequest from "#app/pages/portal/issue";
+import portalNewRequest from "#app/pages/portal/new-issue";
+
+app.route("/portal/requests", portalRequests);
+app.route("/portal/requests/new", portalNewRequest);
+app.route("/portal/requests/:number", portalRequest);
+```
+
+```ts app/pages/portal/issue/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/community-issues/pages/issue";
+import { PORTAL_REQUESTS } from "#app/shared/support/requests";
+import { currentViewer } from "#app/shared/viewer";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    viewer: currentViewer(),
+    data: { ...load(req, res), path: PORTAL_REQUESTS },
+  });
+}
+```
+
+`PORTAL_REQUESTS` is the app's constant `"/portal/requests"`, and
+`currentViewer` is the app's function that says who is signed in, for the
+header of its customer site.
+
+The JSON API is a router. The SaaS app mounts it at its `apiPath` option:
+
+```ts index.ts
+import { router as issuesRouter } from "@elements/community-issues/router";
+
+app.route("/api/*", issuesRouter);
+```
+
+The package calls `authorize` for each API request with `source` set to
+`IssueSource.Api` and the request. The SaaS app's hook allows an API
+request that carries the app's token, and reads its table for a page:
+
+```ts app/shared/guard.ts
+import type { Request } from "@elements/app";
+import config from "#config";
+import { CommunityIssuesAction, IssueSource } from "@elements/community-issues/models";
+
+/** @server */
+export function hasSupportApiToken(request: Request | undefined): boolean {
+  const token = config.supportApiToken;
+  const sent = String(request?.headers.authorization ?? "");
+
+  return token !== "" && sent === `Bearer ${token}`;
+}
+
+/** @server */
+export function authorizeCommunityIssues(
+  action: CommunityIssuesAction,
+  about: { source: IssueSource; request?: Request },
+): boolean {
+  if (about.source === IssueSource.Api) {
+    return hasSupportApiToken(about.request);
+  }
+
+  return isOpenTo(COMMUNITY_ISSUES[action]);
+}
+```
+
+`config.supportApiToken` is the app's own key,
+`supportApiToken: env("SUPPORT_API_TOKEN", "")`. With it empty the API
+refuses every request. `isOpenTo` and `COMMUNITY_ISSUES` are the SaaS app's
+table of who each action is open to, in the same file.
+
+### Menu
+
+From the services app. The menu is the `AREAS` list of the app's
+`app/shared/templates/site-layout/index.ehtml`, and the tracker's two
+entries are its Support area:
+
+```ts app/shared/templates/site-layout/index.ehtml
+{ page: "issues", label: "Issues", href: "/b/support", icon: "inbox", audience: "staff" },
+{ page: "labels", label: "Labels", href: "/b/support/labels", icon: "list", audience: "staff" },
+```
+
+`audience` is a field of the services app's own menu: who sees the entry.
+The page of one issue, the new issue page and the page of a person's own
+issues have no entry: the issues page links to them.
+
+### Connections
+
+**`@elements/auth`, through `currentUserId`, `user` and `assignees`.** The
+package has no users table. From the services app:
+
+```ts app/shared/support/requests.ts
+import * as auth from "@elements/auth";
+import type { Assignee, Person } from "@elements/community-issues/models";
+import { isStaff } from "#app/shared/routes";
+
+const STAFF_BADGE = "Staff";
+
+/** @server */
+export function supportPerson(userId: string): Person | null {
+  const user = auth.findUser(userId);
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    name: user.name || user.email,
+    badge: isStaff(user.roles) ? STAFF_BADGE : null,
+  };
+}
+
+/** @server */
+export function supportAssignees(): Assignee[] {
+  return auth
+    .listUsers()
+    .filter((user) => isStaff(user.roles))
+    .map((user) => ({ id: user.id, name: user.name || user.email }));
+}
+```
+
+`isStaff` is the app's function that is true for a user with the `staff`
+role.
+
+**`@elements/email`, through `onOpened` and `onStatusChanged`.** The
+package writes the body of each email and the app wraps the body in an
+`@email` template of its own. Each hook runs inside the transaction that
+writes the issue, so the store app's hooks schedule a job, and the job
+sends after the issue is committed. From the store app:
+
+```ts setup/packages.ts
+onOpened: (issue) => {
+  new SendRequestEmailJob({
+    kind: "received",
+    number: issue.number,
+    from: null,
+    key: `support-received:${issue.id}`,
+  }).schedule();
+},
+onStatusChanged: (issue, from) => {
+  new SendRequestEmailJob({
+    kind: "statusChanged",
+    number: issue.number,
+    from,
+    key: `support-status:${issue.id}:${issue.updatedAt.getTime()}`,
+  }).schedule();
+},
+```
+
+The two hooks are members of the store app's `communityIssues.configure`
+call. `SendRequestEmailJob` is the store app's job. The data's `to` is the
+address a submitter with no account gave. It is `null` for a signed-in
+submitter, and the job then reads the address of `submitterUserId`:
+
+```ts app/jobs/send-request-email.ts
+import { Job } from "@elements/app";
+import * as auth from "@elements/auth";
+import * as communityIssues from "@elements/community-issues";
+import type { IssueStatus } from "@elements/community-issues/models";
+import * as email from "@elements/email";
+import RequestReceivedEmail from "#app/emails/request-received";
+import RequestStatusChangedEmail from "#app/emails/request-status-changed";
+
+/** Which of the two support emails the job sends. */
+export type RequestEmailKind = "received" | "statusChanged";
+
+export interface SendRequestEmailFields {
+  kind: RequestEmailKind;
+
+  /** The number of the support request. */
+  number: number;
+
+  /** The status the request had, for the email about a change of status. */
+  from: IssueStatus | null;
+
+  /** The key that keeps a second run of the job from mailing twice. */
+  key: string;
+}
+
+/* The address a support email goes to: the one a guest typed, or the
+   address of the signed-in submitter. */
+function addressOf(to: string | null, userId: string | null): string | null {
+  if (to !== null) {
+    return to;
+  }
+
+  return userId === null ? null : auth.findUser(userId)?.email ?? null;
+}
+
+export class SendRequestEmailJob extends Job<SendRequestEmailFields> {
+  static maxAttempts = 5;
+  static timeoutMs = 60_000;
+
+  run() {
+    const { kind, number, from, key } = this.fields;
+    const issue = communityIssues.findIssue(number, { userId: null, staff: true });
+    const layout = email.layoutData();
+
+    if (kind === "received") {
+      const data = communityIssues.issueReceivedData(issue);
+      const to = addressOf(data.to, data.submitterUserId);
+
+      if (to !== null) {
+        email.send({
+          to,
+          subject: data.subject,
+          body: new RequestReceivedEmail({ layout, data }),
+          kind: "transactional",
+          userId: data.submitterUserId ?? undefined,
+          idempotencyKey: key,
+        });
+      }
+
+      return;
+    }
+
+    if (from === null) {
+      return;
+    }
+
+    const data = communityIssues.issueStatusChangedData(issue, from);
+    const to = addressOf(data.to, data.submitterUserId);
+
+    if (to !== null) {
+      email.send({
+        to,
+        subject: data.subject,
+        body: new RequestStatusChangedEmail({ layout, data }),
+        kind: "transactional",
+        userId: data.submitterUserId ?? undefined,
+        idempotencyKey: key,
+      });
+    }
+  }
+}
+```
+
+`RequestReceivedEmail` and `RequestStatusChangedEmail` are the app's
+`@email` templates around the package's two bodies. The services app's
+template of the first:
+
+```ehtml app/emails/issue-received/index.ehtml
+import "./style.css";
+import type { IssueReceivedData } from "@elements/community-issues/models";
+import { IssueReceivedBody } from "@elements/community-issues/emails/issue-received/template";
+import type { LayoutData } from "@elements/email/models";
+import { Layout } from "@elements/email/emails/layout/template";
+
+/**
+ * The email a client gets when a support request is received: the issues
+ * package's body inside the email package's layout. setup/packages.ts sends
+ * it from the onOpened hook.
+ *
+ * @email
+ */
+<html lang="en" (
+  layout: LayoutData,
+  data: IssueReceivedData,
+)>
+  <head>
+    <title>{data.subject}</title>
+  </head>
+  <body class="email issue-received">
+    <Layout data={layout}>
+      <IssueReceivedBody {data} />
+    </Layout>
+  </body>
+</html>
+```
+
+The status email is the same with `IssueStatusChangedData` and
+`<IssueStatusChangedBody>` from
+`@elements/community-issues/emails/issue-status-changed/template`.
+
+**`@elements/community-discuss`, through its `references` and
+`onReferenced` hooks.** A post of the discussion board that says `#12`
+shows issue 12 as a link with the issue's title and status, and the issue's
+timeline says which thread mentioned it. Neither package imports the other.
+From the SaaS app:
+
+```ts app/shared/community.ts
+import * as auth from "@elements/auth";
+import type { Reference, ReferenceSource } from "@elements/community-discuss/models";
+import * as communityIssues from "@elements/community-issues";
+import type { Viewer } from "@elements/community-issues/models";
+import { isStaff } from "./routes";
+
+/** @server */
+export function issuesViewer(): Viewer {
+  const user = auth.currentUser();
+
+  return { userId: user?.id ?? null, staff: user ? isStaff(user.roles) : false };
+}
+
+/** @server */
+export function issueReferences(text: string): Reference[] {
+  const found: Reference[] = [];
+
+  for (const match of text.matchAll(/#(\d+)/g)) {
+    const reference = communityIssues.referenceFor(Number(match[1]), issuesViewer());
+
+    if (reference !== null) {
+      found.push(reference);
+    }
+  }
+
+  return found;
+}
+
+/** @server */
+export function noteIssueMention(reference: Reference, from: ReferenceSource): void {
+  communityIssues.noteMention(Number(reference.token.slice(1)), from);
+}
+```
+
+```ts setup/packages.ts
+communityDiscuss.configure(config.communityDiscuss, {
+  references: issueReferences,
+  onReferenced: noteIssueMention,
+});
+```
+
+The SaaS app's call passes its other hooks too, which the README of
+`@elements/community-discuss` shows. The loop is a `for`, not a `map`,
+because `referenceFor` reads the database and the build waits for a call in
+a loop.
+
 ## Tables
 
 Schema `communityIssues`. A column that ends in `UserId` is the id of a row
@@ -68,7 +578,7 @@ four steps: Open, In progress, Resolved, Closed. The second step reads
 submitter comments on an issue that waits on the customer, the issue goes
 back to `open`.
 
-## Private Issues
+## Privacy
 
 An issue is `public` or `private`. The `defaultVisibility` option sets the
 visibility of an issue whose submitter did not choose one. A support desk
@@ -104,13 +614,10 @@ With `trackingSecret` empty there are no keys, and only staff read the
 private issue of a submitter with no account. An issue submitted by a
 signed-in user never has a key: its submitter signs in to read it.
 
-## configure
+## Configuration
 
-Call `configure` in the app's `setup/packages.ts`.
-
-```ts
-configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
-```
+`configure(opts?: IssuesOptions, hooks?: IssuesHooks): void` is called in
+the app's `setup/packages.ts`. "Integration" above shows the call.
 
 | Option | Type | Default | What it sets |
 |---|---|---|---|
@@ -120,7 +627,9 @@ configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
 | `pageSize` | `number` | `25` | How many issues a list page shows. |
 | `defaultVisibility` | `IssueVisibility` | `IssueVisibility.Public` | The visibility of an issue whose submitter did not choose one. |
 | `signInPath` | `string` | `""` | Where a visitor who is not signed in is sent to sign in. Empty shows the words with no link. |
-| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. With one set, the tracking URL of an issue whose submitter has no account ends with `?key=<key>`, and the issue page shows the issue to whoever opens that URL. Empty means no keys. See Private Issues. |
+| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. With one set, the tracking URL of an issue whose submitter has no account ends with `?key=<key>`, and the issue page shows the issue to whoever opens that URL. Empty means no keys. See Privacy. |
+
+## Hooks
 
 | Hook | Type | What it does |
 |---|---|---|
@@ -139,7 +648,7 @@ that rejects stops the call before anything is read or written. Each `on`
 hook is called inside the package's `db.tx()`: the hook's writes commit
 with the package's, and a throw in the hook undoes both.
 
-### `authorize` Must Return `true`
+## Permissions
 
 The package decides, and the hook allows an action only by returning
 `true`. A hook that returns `false`, returns nothing, or throws refuses the
@@ -152,7 +661,7 @@ The package allows nothing on its own. A visitor who is not signed in reads
 a public issue only when the hook returns `true` for `CommunityIssuesAction.Read`
 with a null `userId`.
 
-### What `authorize` Is Told
+The hook's second argument says who is acting and on which issue:
 
 ```ts
 interface IssuesRequest {
@@ -179,74 +688,7 @@ comments of a user or the submissions of an IP address and return `false`
 when there are too many. A call with `probe: true` does nothing, so a hook
 that counts skips it.
 
-## Pages
-
-Each page is a folder under `src/pages/`: a `load(req, res)` function and
-a template with one `data` attribute. The app writes the route and the
-`<html>` page around the template.
-
-| Folder | Tag | Data type | Route in the app | Menu label | Icon | What `load` checks and reads |
-|---|---|---|---|---|---|---|
-| `issues` | `<Issues>` | `IssuesData` | `<path>` | Issues | `inbox` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
-| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | | | `Read`. `req.params.number` and `req.query.key`. With the issue's tracking key in `key`, the viewer reads the issue as its submitter does and `data.key` holds the key. Throws `NotFoundError` for an issue the viewer cannot read. |
-| `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | New issue | `plus` | `Create`. With nobody signed in the form asks for a name and an email address. |
-| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | My issues | `user` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
-| `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | Labels | `list` | `Triage`. |
-
-The icon names are `@elements/ui` icon names. Route `<path>/new`,
-`<path>/mine` and `<path>/labels` before `<path>/:number`.
-
-Each list page reads one page of issues from the database, `pageSize` at
-most, the last active first. The filters and the page number are in the
-page's address. The filter form of the `issues` page is a GET form, so the
-browser requests the filtered list without running any script.
-
-The pages are laid out in one column 820px wide. Each page's heading is an
-`@elements/ui` `PageHeader`. The filters of the `issues` page are a
-`ToolbarForm`, the `labels` page is a `FormSection` and a `TableFrame`, the
-`new-issue` form is a `FormSection`, and the details of the `issue` page
-are a `DetailList`. The lists of issues are rows of a title over one line
-of facts, and the comments are cards, so neither is a table in a
-`TableFrame`.
-
-```ts
-// app/pages/issues/issue/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/community-issues/pages/issue";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    data: load(req, res),
-  });
-}
-```
-
-```ehtml
-// app/pages/issues/issue/template.ehtml
-import "./style.css";
-import type { IssueData } from "@elements/community-issues/pages/issue";
-import { Issue } from "@elements/community-issues/pages/issue/template";
-import { SiteLayout } from "#app/shared/templates/site-layout";
-
-<html lang="en" (data: IssueData)>
-  <head>
-    <title>{data.title}</title>
-  </head>
-  <body>
-    <SiteLayout>
-      <Issue {data} />
-    </SiteLayout>
-  </body>
-</html>
-```
-
-`./templates/*` exports three parts an app can use in a page of its own:
-`body` (`<Body markdown>`, the safe Markdown renderer), `status-steps`
-(`<StatusSteps steps>`, with `statusSteps(status, closeReason)` from
-`./models`) and `issue-list` (`<IssueList rows>`).
-
-## Exported Functions
+## Exports
 
 Every function that takes an issue's number also takes a `Viewer`:
 
@@ -289,14 +731,52 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 | `listLabels(): LabelWithCount[]` | Every label with its count of issues. |
 | `saveLabel(input: NewLabel): Label` | Adds a label, or with an `id` changes it. |
 | `deleteLabel(labelId): void` | Deletes a label. Every issue loses it. |
-| `referenceFor(number, viewer): Reference \| null` | The issue as another page shows a mention of it. See Mentions From Discussions. |
-| `noteMention(number, mention: Mention): boolean` | Records a mention on the issue's timeline. See Mentions From Discussions. |
+| `referenceFor(number, viewer): Reference \| null` | The issue as another page shows a mention of it. See References. |
+| `noteMention(number, mention: Mention): boolean` | Records a mention on the issue's timeline. See References. |
 | `issueReceivedData(issue: Issue): IssueReceivedData` | What the email to the submitter of a new issue says, for `<IssueReceivedBody>`. |
 | `issueStatusChangedData(issue: Issue, from: IssueStatus): IssueStatusChangedData` | What the email about a change of status says, for `<IssueStatusChangedBody>`. |
 
 `./models` also exports the helpers the pages use: `statusName`,
 `statusTone`, `closeReasonName`, `sourceName`, `statusSteps`, `isOpen`,
 `ago` and `issueNumbersIn`.
+
+## Pages
+
+Each page is a folder under `src/pages/`: a `load(req, res)` function and
+a template with one `data` attribute. The app writes the route and the
+`<html>` page around the template.
+
+| Folder | Tag | Data type | Route | What `load` checks and reads |
+|---|---|---|---|---|
+| `issues` | `<Issues>` | `IssuesData` | `<path>` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
+| `issue` | `<Issue>` | `IssueData` | `<path>/:number` | `Read`. `req.params.number` and `req.query.key`. With the issue's tracking key in `key`, the viewer reads the issue as its submitter does and `data.key` holds the key. Throws `NotFoundError` for an issue the viewer cannot read. |
+| `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | `Create`. With nobody signed in the form asks for a name and an email address. |
+| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
+| `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | `Triage`. |
+
+Route `<path>/new`, `<path>/mine` and `<path>/labels` before
+`<path>/:number`. The routes, the menu entries and a wrapper page are under
+"Integration".
+
+Each list page reads one page of issues from the database, `pageSize` at
+most, the last active first. The filters and the page number are in the
+page's address. The filter form of the `issues` page is a GET form, so the
+browser requests the filtered list without running any script.
+
+The pages are laid out in one column 820px wide. Each page's heading is an
+`@elements/ui` `PageHeader`. The filters of the `issues` page are a
+`ToolbarForm`, the `labels` page is a `FormSection` and a `TableFrame`, the
+`new-issue` form is a `FormSection`, and the details of the `issue` page
+are a `DetailList`. The lists of issues are rows of a title over one line
+of facts, and the comments are cards, so neither is a table in a
+`TableFrame`.
+
+## Templates
+
+`./templates/*` exports three parts an app can use in a page of its own:
+`body` (`<Body markdown>`, the safe Markdown renderer), `status-steps`
+(`<StatusSteps steps>`, with `statusSteps(status, closeReason)` from
+`./models`) and `issue-list` (`<IssueList rows>`).
 
 ## Emails
 
@@ -322,80 +802,20 @@ the app then reads the address of `submitterUserId` from its own users.
 and `closeReasonName`.
 
 The link in a body has the class `button`, which the app's email stylesheet
-styles. The app writes the email template around the body:
-
-```ehtml
-// app/emails/issue-received/index.ehtml
-import "./style.css";
-import type { IssueReceivedData } from "@elements/community-issues";
-import { IssueReceivedBody } from "@elements/community-issues/emails/issue-received/template";
-
-/** @email */
-<html (data: IssueReceivedData)>
-  <body class="email issue-received">
-    <div class="email-wrap">
-      <IssueReceivedBody {data} />
-    </div>
-  </body>
-</html>
-```
-
-```ts
-// setup/packages.ts
-import { email } from "@elements/app";
-import * as communityIssues from "@elements/community-issues";
-import IssueReceivedEmail from "#app/emails/issue-received";
-import IssueStatusChangedEmail from "#app/emails/issue-status-changed";
-
-communityIssues.configure(config.communityIssues, {
-  onOpened: (issue) => {
-    const data = communityIssues.issueReceivedData(issue);
-    const to = data.to ?? addressOf(data.submitterUserId);
-
-    if (to !== null) {
-      email({
-        to,
-        subject: data.subject,
-        body: new IssueReceivedEmail({ data }),
-      });
-    }
-  },
-
-  onStatusChanged: (issue, from) => {
-    const data = communityIssues.issueStatusChangedData(issue, from);
-    const to = data.to ?? addressOf(data.submitterUserId);
-
-    if (to !== null) {
-      email({
-        to,
-        subject: data.subject,
-        body: new IssueStatusChangedEmail({ data }),
-      });
-    }
-  },
-});
-```
-
-`addressOf` is the app's own function that returns the email address of a
-user id, or `null`. Each hook is called inside the package's `db.tx()`, and
-`email()` sends when it is called. An app that must send only after the
-issue is committed schedules a job in the hook, as `elements man email`
-shows.
+styles. The app writes an `@email` template around the body and sends it
+from the hook. Each hook is called inside the package's `db.tx()`, so an
+app that must send only after the issue is committed schedules a job in the
+hook. "Integration" shows the template, the two hooks and the job.
 
 A signed-in submitter and staff open a private issue's page from the link.
 A submitter with no account opens it too when the `trackingSecret` option
-is set, because the link carries the issue's tracking key. See Private
-Issues.
+is set, because the link carries the issue's tracking key. See Privacy.
 
-## Submitting From an Agent or Another System
+## API
 
-Mount the router in the app's `index.ts`, at the `apiPath` option:
-
-```ts
-import { router as issuesRouter } from "@elements/community-issues/router";
-
-app.route("/api/*", issuesRouter);
-```
+Another system or an agent submits an issue, reads its status and comments
+on it through three JSON routes. The app mounts the package's router in its
+`index.ts`, at the `apiPath` option, as "Integration" shows.
 
 Each route calls the `authorize` hook first with `source: "api"` and the
 request, so the app decides how a caller proves who it is, for example
@@ -497,49 +917,6 @@ A route that fails throws, and the app's error handler answers: 403 when
 `authorize` refuses, 404 for an issue the caller cannot read, 422 for a
 body that is not valid.
 
-## Mentions From Discussions
-
-`@elements/community-discuss` shows `#128` in a thread as a link with the
-issue's title and status, and the issue's timeline shows "mentioned this
-in" with a link to the thread. Neither package imports the other. The app
-connects the two with these two hooks in `setup/packages.ts`:
-
-```ts
-import * as discuss from "@elements/community-discuss";
-import * as issues from "@elements/community-issues";
-
-discuss.configure(config.communityDiscuss, {
-  references: (text) => {
-    const found = [];
-
-    for (const match of text.matchAll(/#(\d+)/g)) {
-      const reference = issues.referenceFor(Number(match[1]), viewer());
-
-      if (reference !== null) {
-        found.push(reference);
-      }
-    }
-
-    return found;
-  },
-
-  onReferenced: (reference, from) => {
-    issues.noteMention(Number(reference.token.slice(1)), from);
-  },
-});
-```
-
-`referenceFor` reads the database, so the hook calls it in a `for` loop:
-the build does not await a call made in a `map` callback.
-
-`viewer()` is the app's own function that returns the current user's
-`Viewer`. `referenceFor` returns `{ token: "#128", url, title, state,
-variant }`, and `null` for a private issue the viewer cannot read, so the
-title of a private issue is never shown in a thread to someone who could
-not open the issue. `noteMention` takes `{ title, url, byUserId }` and
-records one event for each `url`, however many times the thread is saved.
-The `url` must start with `/` or with `https://`.
-
 ## Moderation
 
 Staff are the people the `authorize` hook allows `CommunityIssuesAction.Triage`.
@@ -569,90 +946,20 @@ Text that people type is Markdown and is rendered by `<MessageResponse>`
 from `@elements/ui`. HTML in the text shows as text, and a link or an image
 opens only an `http`, `https` or `mailto` address or a path of the app.
 
-## Wiring With auth
+## References
 
-```ts
-// setup/packages.ts
-import * as communityIssues from "@elements/community-issues";
-import { CommunityIssuesAction } from "@elements/community-issues";
-import { currentUser, findUser, listUsers } from "@elements/auth";
-import config from "#config";
+`@elements/community-discuss` shows `#128` in a thread as a link with the
+issue's title and status, and the issue's timeline shows "mentioned this
+in" with a link to the thread. Neither package imports the other. The app
+connects the two with the board's `references` and `onReferenced` hooks,
+which "Integration" shows.
 
-communityIssues.configure(config.communityIssues, {
-  authorize: (action, about) => {
-    const user = currentUser();
-
-    switch (action) {
-      case CommunityIssuesAction.Read:
-        // Anyone reads the public issues, signed in or not.
-        return true;
-
-      case CommunityIssuesAction.Create:
-      case CommunityIssuesAction.Comment:
-        return user !== undefined;
-
-      case CommunityIssuesAction.Triage:
-        return user !== undefined && user.roles.includes("support");
-    }
-
-    return false;
-  },
-
-  currentUserId: () => currentUser()?.id ?? null,
-
-  user: (userId) => {
-    const user = findUser(userId);
-
-    if (!user) {
-      return null;
-    }
-
-    return {
-      name: user.name,
-      badge: user.roles.includes("support") ? "Staff" : null,
-    };
-  },
-
-  assignees: () => {
-    return listUsers()
-      .filter((user) => user.roles.includes("support"))
-      .map((user) => ({ id: user.id, name: user.name }));
-  },
-});
-```
-
-```jsoc
-// config.jsoc
-communityIssues: {
-  path: "/issues",
-  apiPath: "/api",
-  siteUrl: "https://example.com",
-  defaultVisibility: "private",
-  signInPath: "/account/sign-in",
-  trackingSecret: env("ISSUES_TRACKING_SECRET", ""),
-},
-```
-
-```ts
-// index.ts
-import { router as issuesRouter } from "@elements/community-issues/router";
-import issues from "#app/pages/issues/list";
-import issue from "#app/pages/issues/issue";
-import newIssue from "#app/pages/issues/new";
-import myIssues from "#app/pages/issues/mine";
-import labels from "#app/pages/issues/labels";
-
-app.route("/issues", issues);
-app.route("/issues/new", newIssue);
-app.route("/issues/mine", myIssues);
-app.route("/issues/labels", labels);
-app.route("/issues/:number", issue);
-app.route("/api/*", issuesRouter);
-```
-
-To let a visitor who is not signed in submit a support request, return
-`true` for `CommunityIssuesAction.Create` with no user. The form then asks for a
-name and an email address.
+`referenceFor` returns `{ token: "#128", url, title, state, variant }`, and
+`null` for a private issue the viewer cannot read, so the title of a
+private issue is never shown in a thread to someone who could not open the
+issue. `noteMention` takes `{ title, url, byUserId }` and records one event
+for each `url`, however many times the thread is saved. The `url` must
+start with `/` or with `https://`.
 
 ## Tests
 
