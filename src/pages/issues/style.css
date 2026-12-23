@@ -13,6 +13,7 @@
   }
 
   .community-issues-filters {
+    scroll-margin-block-start: var(--space-4);
     margin-bottom: var(--space-5);
   }
 

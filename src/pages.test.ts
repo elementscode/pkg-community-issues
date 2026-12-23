@@ -30,7 +30,9 @@ function linksStartWithPath(page: string): void {
   assert(all.length > 0, "the page has links");
 
   for (const href of all) {
-    assert(href === "/support" || href.startsWith("/support/") || href.startsWith("/support?"), `${href} starts with the path`);
+    const starts = ["/support/", "/support?", "/support#"].some((start) => href.startsWith(start));
+
+    assert(href === "/support" || starts, `${href} starts with the path`);
   }
 }
 
@@ -170,7 +172,7 @@ test("pages", () => {
     assert(page.includes("1 comment"), "a row counts its comments");
     assert(page.includes("New issue"), "a person who may create sees the button");
     assert(links(page).includes(`/support/${csv.number}`), "a row links to its issue");
-    assert(links(page).includes("/support?state=closed"), "the Closed tab links to the closed issues");
+    assert(links(page).includes("/support?state=closed#community-issues-list"), "the Closed tab links to the closed issues");
     assert(links(page).includes("/support/new"), "the button links to the form");
     assert(!links(page).includes("/support/labels"), "only staff see the link to the labels");
     linksStartWithPath(page);
@@ -215,7 +217,7 @@ test("pages", () => {
     const page = clean(new Issues({ data: paged }).toHtml());
 
     equal([paged.page, paged.pageCount], [1, 2]);
-    assert(links(page).includes("/support?page=2"), "the pager links to the second page");
+    assert(links(page).includes("/support?page=2#community-issues-list"), "the pager links to the second page");
     assert(links(page).includes("/support/labels"), "staff see the link to the labels");
     linksStartWithPath(page);
 
@@ -550,7 +552,10 @@ test("pages", () => {
     equal(two.open.rows.map((row) => row.number), [first.number]);
     equal(two.open.page, 2);
     equal([two.closed.page, two.closed.rows.map((row) => row.number)], [1, [done.number]]);
-    assert(links(new MyIssues({ data: one }).toHtml()).includes("/support/mine?page=2"), "the list links to its next page");
+    assert(
+      links(new MyIssues({ data: one }).toHtml()).includes("/support/mine?page=2#community-issues-mine-open"),
+      "the list links to its next page",
+    );
   });
 
   test("the My issues page asks a visitor who is not signed in to sign in", () => {

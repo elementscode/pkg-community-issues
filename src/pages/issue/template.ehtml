@@ -267,7 +267,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
             </div>
 
             <form e:if={state.editingIssue} class="community-issues-edit" onsubmit={() => onSaveIssue(shown, state)}>
-              <Field label="Title" reserveError={false}>
+              <Field label="Title">
                 <Input name="title" value={state.title} required />
               </Field>
 

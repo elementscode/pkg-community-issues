@@ -1,6 +1,7 @@
 import "../issues/style.css";
 import "./style.css";
 import type { LabelsData } from "./index";
+import { flush } from "@elements/app";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
@@ -40,12 +41,35 @@ function clear(form: LabelForm): void {
   form.description = "";
 }
 
+/* Puts a label in the form at the top of the page. The form comes into
+   view and its name field takes the focus, so Edit pressed far down the
+   list shows what it did. */
 function startEdit(form: LabelForm, label: LabelWithCount): void {
   form.id = label.id;
   form.name = label.name;
   form.color = label.color;
   form.description = label.description ?? "";
   form.error = "";
+
+  flush();
+  document.querySelector<HTMLElement>(".community-issues-label-form input[name=name]")?.focus();
+}
+
+function deleteButton(labelId: string): string {
+  return `[data-community-issues-delete="${labelId}"]`;
+}
+
+/* The control that takes the focus when a label's row is gone: Delete on
+   the row after it, else on the row before it, else the form's name field. */
+function focusAfterDelete(labels: LabelWithCount[], label: LabelWithCount): string {
+  const at = labels.findIndex((each) => each.id === label.id);
+  const next = labels[at + 1] ?? labels[at - 1];
+
+  if (next) {
+    return deleteButton(next.id);
+  }
+
+  return ".community-issues-label-form input[name=name]";
 }
 
 function issuesText(count: number): string {
@@ -79,12 +103,17 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
 
   form.error = "";
 
+  const next = focusAfterDelete(shown.labels, label);
+
   try {
     shown.labels = await deleteLabelRow(label.id);
 
     if (form.id === label.id) {
       clear(form);
     }
+
+    flush();
+    document.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
   } catch (err) {
     form.error = err instanceof Error && err.message ? err.message : "The label was not deleted. Try again.";
   }
@@ -118,16 +147,16 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
     <form class="community-issues-label-form" onsubmit={() => onSave(shown, form)}>
       <FormSection class="community-issues-label-fields">
         <FormRow>
-          <Field label="Name" reserveError={false}>
+          <Field label="Name">
             <Input name="name" value={form.name} placeholder="billing" required />
           </Field>
 
-          <Field label="Color" reserveError={false}>
+          <Field label="Color">
             <NativeSelect name="color" value={form.color} options={COLOR_CHOICES} block />
           </Field>
         </FormRow>
 
-        <Field label="Description" reserveError={false}>
+        <Field label="Description">
           <Input name="description" value={form.description} placeholder="Optional" />
         </Field>
 
@@ -174,7 +203,14 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
               <TableCell align="end">
                 <div class="community-issues-label-actions">
                   <Button size="sm" variant="ghost" onclick={() => startEdit(form, label)}>Edit</Button>
-                  <Button size="sm" variant="ghost" onclick={() => onDelete(shown, form, label)}>Delete</Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-community-issues-delete={label.id}
+                    onclick={() => onDelete(shown, form, label)}
+                  >
+                    Delete
+                  </Button>
                 </div>
               </TableCell>
             </tr>

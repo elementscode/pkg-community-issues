@@ -46,6 +46,26 @@ export function listUrl(path: string, filter: IssuesFilter, page: number = 1): s
   return query.length === 0 ? path : `${path}?${query.join("&")}`;
 }
 
+/* The id of the search form over the list. A search, a filter, a tab and a
+   page link end with it, so the page they load opens at the list. */
+const LIST_ID = "community-issues-list";
+
+function listHref(path: string, filter: IssuesFilter, page: number = 1): string {
+  return `${listUrl(path, filter, page)}#${LIST_ID}`;
+}
+
+/** What is typed and chosen in the search form and not yet applied. */
+interface PendingFilter {
+  q: string;
+  label: string;
+  assignee: string;
+  author: string;
+}
+
+function pendingOf(filter: IssuesFilter): PendingFilter {
+  return { q: filter.q, label: filter.label, assignee: filter.assignee, author: filter.author };
+}
+
 function labelChoices(data: IssuesData): Choice[] {
   return [{ value: "", label: "Any label" }].concat(
     data.labels.map((label) => ({ value: label.id, label: label.name })),
@@ -87,7 +107,10 @@ function onChoose(e: Event): void {
  * returns. The filter form is a GET form, so the filters and the page
  * number are in the page's address.
  */
-<Issues (data: IssuesData)>
+<Issues (
+  data: IssuesData,
+  private pending: PendingFilter = pendingOf(data.filter),
+)>
   <div class="community-issues-page">
     <PageHeader
       title={data.title}
@@ -98,12 +121,17 @@ function onChoose(e: Event): void {
       <ButtonLink e:if={data.canCreate} slot="actions" href={`${data.path}/new`} variant="primary">New issue</ButtonLink>
     </PageHeader>
 
-    <ToolbarForm action={data.path} label="Search issues" class="community-issues-filters">
+    <ToolbarForm
+      id={LIST_ID}
+      action={`${data.path}#${LIST_ID}`}
+      label="Search issues"
+      class="community-issues-filters"
+    >
       <Input
         slot="search"
         type="search"
         name="q"
-        value={data.filter.q}
+        value={pending.q}
         placeholder="Search issues"
         aria-label="Search issues"
       />
@@ -111,20 +139,20 @@ function onChoose(e: Event): void {
       <input e:if={data.filter.state === "closed"} type="hidden" name="state" value="closed" />
 
       <Field label="Label" reserveError={false}>
-        <NativeSelect name="label" value={data.filter.label} options={labelChoices(data)} onchange={onChoose} />
+        <NativeSelect name="label" value={pending.label} options={labelChoices(data)} onchange={onChoose} />
       </Field>
 
       <Field e:if={data.canTriage} label="Assignee" reserveError={false}>
         <NativeSelect
           name="assignee"
-          value={data.filter.assignee}
+          value={pending.assignee}
           options={assigneeChoices(data)}
           onchange={onChoose}
         />
       </Field>
 
       <Field e:if={data.signedIn} label="Submitted by" reserveError={false}>
-        <NativeSelect name="author" value={data.filter.author} options={authorChoices()} onchange={onChoose} />
+        <NativeSelect name="author" value={pending.author} options={authorChoices()} onchange={onChoose} />
       </Field>
 
       <Button slot="actions" type="submit">Search</Button>
@@ -133,10 +161,10 @@ function onChoose(e: Event): void {
     <Tabs value={data.filter.state}>
       <div class="community-issues-tabs">
         <TabsList label="State">
-          <TabsTriggerLink value="open" href={listUrl(data.path, { ...data.filter, state: "open" })}>
+          <TabsTriggerLink value="open" href={listHref(data.path, { ...data.filter, state: "open" })}>
             Open <span class="community-issues-count">{data.counts.open}</span>
           </TabsTriggerLink>
-          <TabsTriggerLink value="closed" href={listUrl(data.path, { ...data.filter, state: "closed" })}>
+          <TabsTriggerLink value="closed" href={listHref(data.path, { ...data.filter, state: "closed" })}>
             Closed <span class="community-issues-count">{data.counts.closed}</span>
           </TabsTriggerLink>
         </TabsList>
@@ -144,7 +172,7 @@ function onChoose(e: Event): void {
         <a
           e:if={isFiltered(data.filter)}
           class="community-issues-clear"
-          href={listUrl(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
+          href={listHref(data.path, { state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
         >
           Clear filters
         </a>
@@ -159,7 +187,7 @@ function onChoose(e: Event): void {
       class="community-issues-pager"
       page={data.page}
       total={data.pageCount}
-      href={(page: number) => listUrl(data.path, data.filter, page)}
+      href={(page: number) => listHref(data.path, data.filter, page)}
     />
   </div>
 </Issues>

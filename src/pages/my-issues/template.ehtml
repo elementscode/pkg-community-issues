@@ -45,7 +45,7 @@ function mineUrl(path: string, page: number, closedPage: number): string {
     </p>
 
     <div e:if={data.signedIn} class="community-issues-mine">
-      <section>
+      <section id="community-issues-mine-open" class="community-issues-mine-list">
         <h2 class="community-issues-mine-title">Open <span class="community-issues-count">{data.open.total}</span></h2>
         <IssueList e:if={data.open.total > 0} rows={data.open.rows} updated />
         <p e:else class="community-issues-empty">You have no open issues.</p>
@@ -55,11 +55,11 @@ function mineUrl(path: string, page: number, closedPage: number): string {
           class="community-issues-pager"
           page={data.open.page}
           total={data.open.pageCount}
-          href={(page: number) => mineUrl(data.path, page, data.closed.page)}
+          href={(page: number) => `${mineUrl(data.path, page, data.closed.page)}#community-issues-mine-open`}
         />
       </section>
 
-      <section e:if={data.closed.total > 0}>
+      <section e:if={data.closed.total > 0} id="community-issues-mine-closed" class="community-issues-mine-list">
         <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.total}</span></h2>
         <IssueList rows={data.closed.rows} updated />
 
@@ -68,7 +68,7 @@ function mineUrl(path: string, page: number, closedPage: number): string {
           class="community-issues-pager"
           page={data.closed.page}
           total={data.closed.pageCount}
-          href={(page: number) => mineUrl(data.path, data.open.page, page)}
+          href={(page: number) => `${mineUrl(data.path, data.open.page, page)}#community-issues-mine-closed`}
         />
       </section>
     </div>
