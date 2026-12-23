@@ -1,0 +1,28 @@
+import type { IssueStatusChangedData } from "../../models";
+import { IssueStatus } from "../../models";
+
+/**
+ * The body of the email the submitter of an issue gets when its status
+ * changes: the status it had, the status it has now, the reason when it
+ * was closed, and a link to the issue's page. It has no `<html>`. An app
+ * puts it inside its own email template and sends it. data is from
+ * issueStatusChangedData.
+ */
+<IssueStatusChangedBody (data: IssueStatusChangedData)>
+  <h1>Issue #{data.number} is now {data.statusName.toLowerCase()}</h1>
+
+  <p e:if={data.name}>Hello {data.name},</p>
+
+  <p>
+    The status of your issue, {data.title}, changed from {data.fromStatusName.toLowerCase()}
+    to {data.statusName.toLowerCase()}.
+  </p>
+
+  <p e:if={data.closeReasonName}>It was closed as {data.closeReasonName!.toLowerCase()}.</p>
+
+  <p e:if={data.status === IssueStatus.WaitingOnCustomer}>
+    We need an answer from you. Reply on the issue's page.
+  </p>
+
+  <p><a class="button" href={data.url}>Open issue #{data.number}</a></p>
+</IssueStatusChangedBody>

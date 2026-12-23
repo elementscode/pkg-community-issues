@@ -4,7 +4,8 @@ An issue tracker for an app: bug reports, requests and customer support. A
 person, another system or an agent submits an issue. The issue's page shows
 where the issue stands as four steps, and a timeline of every comment and
 every change with who made it and when. The package has five pages, three
-JSON routes and the functions an app calls from its own code.
+JSON routes, the bodies of two emails and the functions an app calls from
+its own code.
 
 The package has no users table. The app passes a `user` hook that returns
 a name for a user id, and an `authorize` hook that decides who may do what.
@@ -19,9 +20,9 @@ the users belong to the app.
 |---|---|---|
 | `issues` | `id`, `createdAt`, `updatedAt`, `number`, `title`, `body`, `status`, `closeReason`, `closedAt`, `closedByUserId`, `visibility`, `source`, `submitterUserId`, `submitterName`, `submitterEmail`, `assigneeUserId`, `clientKey`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason`, `lastActivityAt`, `search` | Primary key `id`. `number` is an identity column and is unique. `clientKey` is unique where it is not null. A check requires `submitterUserId` or `submitterEmail`. A check holds that `closedAt` and `closeReason` are set exactly when `status` is `closed`. |
 | `comments` | `id`, `createdAt`, `updatedAt`, `issueId`, `authorUserId`, `authorName`, `authorEmail`, `body`, `source`, `editedAt`, `removedAt`, `removedByUserId`, `removedReason` | `issueId` references `issues` with `on delete cascade`. A check requires `authorUserId` or `authorEmail`. |
-| `events` | `id`, `createdAt`, `issueId`, `kind`, `actorUserId`, `fromStatus`, `toStatus`, `closeReason`, `labelId`, `assigneeUserId`, `mentionTitle`, `mentionUrl` | `issueId` references `issues` and `labelId` references `labels`, both with `on delete cascade`. Checks hold that each kind fills its own columns and leaves the others null. One `mentionedIn` event for each `(issueId, mentionUrl)`. |
+| `events` | `id`, `createdAt`, `updatedAt`, `issueId`, `kind`, `actorUserId`, `fromStatus`, `toStatus`, `closeReason`, `labelId`, `assigneeUserId`, `mentionTitle`, `mentionUrl` | `issueId` references `issues` and `labelId` references `labels`, both with `on delete cascade`. Checks hold that each kind fills its own columns and leaves the others null. One `mentionedIn` event for each `(issueId, mentionUrl)`. |
 | `labels` | `id`, `createdAt`, `updatedAt`, `name`, `color`, `description` | `lower(name)` is unique. |
-| `issueLabels` | `issueId`, `labelId`, `createdAt` | Primary key `(issueId, labelId)`. Both reference their table with `on delete cascade`. |
+| `issueLabels` | `issueId`, `labelId`, `createdAt`, `updatedAt` | Primary key `(issueId, labelId)`. Both reference their table with `on delete cascade`. |
 
 `body` is Markdown, stored as typed. It is rendered when a page shows it
 and is never stored as HTML.
@@ -106,9 +107,9 @@ configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | The id of the current user. Null, or no hook, is nobody signed in. |
 | `user` | `(userId: string) => Person \| null \| Promise<Person \| null>` | The `{ name, avatarUrl?, badge? }` of a user. Null, or no hook, shows "Member". |
 | `assignees` | `() => Assignee[] \| Promise<Assignee[]>` | The `{ id, name }` of each user an issue can be assigned to. With no hook the issue page has no assignee control. |
-| `onOpened` | `(issue: Issue) => unknown` | Called when an issue is submitted. |
+| `onOpened` | `(issue: Issue) => unknown` | Called when an issue is submitted. An app emails the submitter from it. See Emails. |
 | `onCommented` | `(issue: Issue, comment: Comment) => unknown` | Called when a comment is added. |
-| `onStatusChanged` | `(issue: Issue, from: IssueStatus, byUserId: string \| null) => unknown` | Called when the status changes, with the status the issue had. An app emails the submitter from it. |
+| `onStatusChanged` | `(issue: Issue, from: IssueStatus, byUserId: string \| null) => unknown` | Called when the status changes, with the status the issue had. An app emails the submitter from it. See Emails. |
 | `onClosed` | `(issue: Issue, byUserId: string \| null) => unknown` | Called when an issue is closed, after `onStatusChanged`. |
 
 A hook may be async, as a function that reads the app's database is. The
@@ -167,11 +168,24 @@ a template with one `data` attribute. The app writes the route and the
 | `issues` | `<Issues>` | `IssuesData` | `<path>` | Issues | `inbox` | `Read`. The query's `state` (`open` or `closed`), `label` (a label id), `assignee` and `author` (a user id or `me`), `q` and `page`. |
 | `issue` | `<Issue>` | `IssueData` | `<path>/:number` | | | `Read`. `req.params.number`. Throws `NotFoundError` for an issue the viewer cannot read. |
 | `new-issue` | `<NewIssue>` | `NewIssueData` | `<path>/new` | New issue | `plus` | `Create`. With nobody signed in the form asks for a name and an email address. |
-| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | My issues | `user` | `Read`. The current user's issues, private ones too, with status and last update. |
+| `my-issues` | `<MyIssues>` | `MyIssuesData` | `<path>/mine` | My issues | `user` | `Read`. The current user's issues, private ones too, with status and last update. The query's `page` for the open list and `closedPage` for the resolved and closed list. |
 | `labels` | `<Labels>` | `LabelsData` | `<path>/labels` | Labels | `list` | `Triage`. |
 
 The icon names are `@elements/ui` icon names. Route `<path>/new`,
 `<path>/mine` and `<path>/labels` before `<path>/:number`.
+
+Each list page reads one page of issues from the database, `pageSize` at
+most, the last active first. The filters and the page number are in the
+page's address. The filter form of the `issues` page is a GET form, so the
+browser requests the filtered list without running any script.
+
+The pages are laid out in one column 820px wide. Each page's heading is an
+`@elements/ui` `PageHeader`. The filters of the `issues` page are a
+`ToolbarForm`, the `labels` page is a `FormSection` and a `TableFrame`, the
+`new-issue` form is a `FormSection`, and the details of the `issue` page
+are a `DetailList`. The lists of issues are rows of a title over one line
+of facts, and the comments are cards, so neither is a table in a
+`TableFrame`.
 
 ```ts
 // app/pages/issues/issue/index.ts
@@ -254,10 +268,97 @@ hold the visibility rule. A viewer who cannot read an issue gets a
 | `deleteLabel(labelId): void` | Deletes a label. Every issue loses it. |
 | `referenceFor(number, viewer): Reference \| null` | The issue as another page shows a mention of it. See Mentions From Discussions. |
 | `noteMention(number, mention: Mention): boolean` | Records a mention on the issue's timeline. See Mentions From Discussions. |
+| `issueReceivedData(issue: Issue): IssueReceivedData` | What the email to the submitter of a new issue says, for `<IssueReceivedBody>`. |
+| `issueStatusChangedData(issue: Issue, from: IssueStatus): IssueStatusChangedData` | What the email about a change of status says, for `<IssueStatusChangedBody>`. |
 
 `./models` also exports the helpers the pages use: `statusName`,
 `statusTone`, `closeReasonName`, `sourceName`, `statusSteps`, `isOpen`,
 `ago` and `issueNumbersIn`.
+
+## Emails
+
+The package writes the body of each email and the app sends it. A body is a
+template with no `<html>`, exported from
+`@elements/community-issues/emails/<folder>/template`. It takes one
+attribute, `data`, which a function of the package returns. The package
+sends no email and builds no HTML string.
+
+| Folder | Tag | Data type | Data function | The hook an app sends it from |
+|---|---|---|---|---|
+| `issue-received` | `<IssueReceivedBody>` | `IssueReceivedData` | `issueReceivedData(issue)` | `onOpened` |
+| `issue-status-changed` | `<IssueStatusChangedBody>` | `IssueStatusChangedData` | `issueStatusChangedData(issue, from)` | `onStatusChanged` |
+
+Both data types have `to`, `submitterUserId`, `name`, `subject`, `number`,
+`title` and `url`. `url` is the address of the issue's page, the tracking
+link, from the `siteUrl` and `path` options. `to` is the address the
+submitter gave. It is `null` when the submitter is a signed-in user, and
+the app then reads the address of `submitterUserId` from its own users.
+`IssueStatusChangedData` also has `status`, `statusName`, `fromStatusName`
+and `closeReasonName`.
+
+The link in a body has the class `button`, which the app's email stylesheet
+styles. The app writes the email template around the body:
+
+```ehtml
+// app/emails/issue-received/index.ehtml
+import "./style.css";
+import type { IssueReceivedData } from "@elements/community-issues";
+import { IssueReceivedBody } from "@elements/community-issues/emails/issue-received/template";
+
+/** @email */
+<html (data: IssueReceivedData)>
+  <body class="email issue-received">
+    <div class="email-wrap">
+      <IssueReceivedBody {data} />
+    </div>
+  </body>
+</html>
+```
+
+```ts
+// setup/packages.ts
+import { email } from "@elements/app";
+import * as communityIssues from "@elements/community-issues";
+import IssueReceivedEmail from "#app/emails/issue-received";
+import IssueStatusChangedEmail from "#app/emails/issue-status-changed";
+
+communityIssues.configure(config.communityIssues, {
+  onOpened: (issue) => {
+    const data = communityIssues.issueReceivedData(issue);
+    const to = data.to ?? addressOf(data.submitterUserId);
+
+    if (to !== null) {
+      email({
+        to,
+        subject: data.subject,
+        body: new IssueReceivedEmail({ data }),
+      });
+    }
+  },
+
+  onStatusChanged: (issue, from) => {
+    const data = communityIssues.issueStatusChangedData(issue, from);
+    const to = data.to ?? addressOf(data.submitterUserId);
+
+    if (to !== null) {
+      email({
+        to,
+        subject: data.subject,
+        body: new IssueStatusChangedEmail({ data }),
+      });
+    }
+  },
+});
+```
+
+`addressOf` is the app's own function that returns the email address of a
+user id, or `null`. Each hook is called inside the package's `db.tx()`, and
+`email()` sends when it is called. An app that must send only after the
+issue is committed schedules a job in the hook, as `elements man email`
+shows.
+
+Only a signed-in submitter and staff open a private issue's page. See
+Private Issues.
 
 ## Submitting From an Agent or Another System
 
@@ -436,15 +537,14 @@ Text that people type is Markdown and is rendered by `<MessageResponse>`
 from `@elements/ui`. HTML in the text shows as text, and a link or an image
 opens only an `http`, `https` or `mailto` address or a path of the app.
 
-## Wiring With identity
+## Wiring With auth
 
 ```ts
 // setup/packages.ts
 import * as communityIssues from "@elements/community-issues";
 import { CommunityIssuesAction } from "@elements/community-issues";
-import { currentUser, findUser, listUsers } from "@elements/identity";
+import { currentUser, findUser, listUsers } from "@elements/auth";
 import config from "#config";
-import { mailStatusChange } from "#app/shared/services/support-mail";
 
 communityIssues.configure(config.communityIssues, {
   authorize: (action, about) => {
@@ -486,8 +586,6 @@ communityIssues.configure(config.communityIssues, {
       .filter((user) => user.roles.includes("support"))
       .map((user) => ({ id: user.id, name: user.name }));
   },
-
-  onStatusChanged: (issue, from) => mailStatusChange(issue, from),
 });
 ```
 
@@ -527,7 +625,7 @@ name and an email address.
 
 `elements test` runs the tests. They cover every exported function, every
 database constraint, each page's `load` and template, the three JSON
-routes, hostile text in every field a person types, the `authorize` hook
+routes, the data and the body of each email, hostile text in every field a person types, the `authorize` hook
 for each action, an async hook that rejects, and a private issue read by
 another customer through every page, `@rpc` function, JSON route and
 exported function.

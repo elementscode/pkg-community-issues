@@ -1,0 +1,19 @@
+import type { IssueReceivedData } from "../../models";
+
+/**
+ * The body of the email the submitter of a new issue gets: that the issue
+ * was received, its number and title, and a link to the page that shows
+ * its status. It has no `<html>`. An app puts it inside its own email
+ * template and sends it. data is from issueReceivedData.
+ */
+<IssueReceivedBody (data: IssueReceivedData)>
+  <h1>We received your issue</h1>
+
+  <p e:if={data.name}>Hello {data.name},</p>
+
+  <p>Your issue is number {data.number}: {data.title}</p>
+
+  <p>The issue's page shows its status and every reply.</p>
+
+  <p><a class="button" href={data.url}>Open issue #{data.number}</a></p>
+</IssueReceivedBody>

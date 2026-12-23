@@ -220,6 +220,56 @@ export interface IssueStatusReport {
   commentCount: number;
 }
 
+/**
+ * What the email to the submitter of a new issue says, from
+ * `issueReceivedData`. The app sends its own email template with
+ * `<IssueReceivedBody>` in it.
+ */
+export interface IssueReceivedData {
+  /**
+   * The address the submitter gave, or null when the submitter is a
+   * signed-in user. The app then reads the address of `submitterUserId`
+   * from its own users.
+   */
+  to: string | null;
+  submitterUserId: string | null;
+
+  /** The name the submitter gave, or null. */
+  name: string | null;
+  subject: string;
+  number: number;
+  title: string;
+
+  /** The address of the issue's page, where its status is shown. */
+  url: string;
+}
+
+/**
+ * What the email to the submitter of an issue whose status changed says,
+ * from `issueStatusChangedData`. The app sends its own email template with
+ * `<IssueStatusChangedBody>` in it.
+ */
+export interface IssueStatusChangedData {
+  /** As in IssueReceivedData. */
+  to: string | null;
+  submitterUserId: string | null;
+  name: string | null;
+  subject: string;
+  number: number;
+  title: string;
+  url: string;
+  status: IssueStatus;
+
+  /** The status in words, such as "In progress". */
+  statusName: string;
+
+  /** The status the issue had, in words. */
+  fromStatusName: string;
+
+  /** The close reason in words, such as "Not planned", or null for an issue that is not closed. */
+  closeReasonName: string | null;
+}
+
 /** Which issues a list holds. Every field left out is no filter. */
 export interface IssueFilter {
   /** True is open, in progress and waiting on customer. False is resolved and closed. */
