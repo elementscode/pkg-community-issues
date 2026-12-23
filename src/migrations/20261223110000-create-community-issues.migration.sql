@@ -223,11 +223,16 @@ create table if not exists communityIssues.issueLabels (
   issueId uuid not null references communityIssues.issues (id) on delete cascade,
   labelId uuid not null references communityIssues.labels (id) on delete cascade,
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
 
   primary key (issueId, labelId)
 );
 
 create index if not exists issueLabelsLabelId on communityIssues.issueLabels (labelId);
+
+create or replace trigger issueLabelsTouchUpdatedAt
+  before update on communityIssues.issueLabels
+  for each row execute function communityIssues.touchUpdatedAt();
 
 create table if not exists communityIssues.comments (
   id uuid primary key default uuidGenerateV7(),
@@ -270,12 +275,12 @@ create or replace trigger commentsTouchUpdatedAt
   before update on communityIssues.comments
   for each row execute function communityIssues.touchUpdatedAt();
 
--- One change to an issue. An event is never changed, so it has no updatedAt.
--- Each kind fills its own columns and leaves the others null, and the
--- checks below hold that.
+-- One change to an issue. Each kind fills its own columns and leaves the
+-- others null, and the checks below hold that.
 create table if not exists communityIssues.events (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
+  updatedAt timestamptz not null default now(),
 
   -- An event is part of its issue.
   issueId uuid not null references communityIssues.issues (id) on delete cascade,
@@ -310,8 +315,12 @@ create table if not exists communityIssues.events (
   ),
   constraint eventsStatusDiffers check (fromStatus <> toStatus),
   constraint eventsCloseReason check ((closeReason is not null) = (toStatus is not distinct from 'closed')),
-  constraint eventsLabel check ((kind in ('labelAdded', 'labelRemoved')) = (labelId is not null)),
-  constraint eventsAssignee check ((kind in ('assigned', 'unassigned')) = (assigneeUserId is not null)),
+  constraint eventsLabel check (
+    (kind = 'labelAdded' or kind = 'labelRemoved') = (labelId is not null)
+  ),
+  constraint eventsAssignee check (
+    (kind = 'assigned' or kind = 'unassigned') = (assigneeUserId is not null)
+  ),
   constraint eventsMention check (
     (kind = 'mentionedIn') = (mentionUrl is not null)
     and (kind = 'mentionedIn') = (mentionTitle is not null)
@@ -322,6 +331,10 @@ create table if not exists communityIssues.events (
 create index if not exists eventsIssueId on communityIssues.events (issueId, createdAt);
 
 create index if not exists eventsLabelId on communityIssues.events (labelId);
+
+create or replace trigger eventsTouchUpdatedAt
+  before update on communityIssues.events
+  for each row execute function communityIssues.touchUpdatedAt();
 
 -- A page mentions an issue once, however many times it is saved.
 create unique index if not exists eventsMentionOnce
