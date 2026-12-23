@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
 import { authorize, issuesOptions } from "../../configure";
-import { IssueVisibility, IssuesAction } from "../../models";
+import { IssueVisibility, CommunityIssuesAction } from "../../models";
 
 /**
  * What the new issue page shows. title is the page's title, for the app's
@@ -26,7 +26,7 @@ export interface NewIssueData {
  * @server
  */
 export default function load(req: Request, res: Response): NewIssueData {
-  const about = authorize(IssuesAction.Create);
+  const about = authorize(CommunityIssuesAction.Create);
   const options = issuesOptions();
 
   return {

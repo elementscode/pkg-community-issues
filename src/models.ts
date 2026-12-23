@@ -3,7 +3,7 @@
    this file too, so nothing here reads the database. */
 
 /** What a person can do in the issue tracker. The app's authorize hook is given one. */
-export enum IssuesAction {
+export enum CommunityIssuesAction {
   /** Open the list of issues, one issue, and the list of a person's own issues. */
   Read,
 

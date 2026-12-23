@@ -1,7 +1,7 @@
 import { Request, Response } from "@elements/app";
 import { authorize, issuesOptions, viewerOf } from "../../configure";
 import { listLabels } from "../../labels";
-import { Assignee, IssuesAction } from "../../models";
+import { Assignee, CommunityIssuesAction } from "../../models";
 import { IssueView, LabelView, assigneesFor, issueView } from "../../view";
 
 /**
@@ -38,7 +38,7 @@ export interface IssueData {
  */
 export default function load(req: Request, res: Response): IssueData {
   const number = Number(req.params?.number);
-  const about = authorize(IssuesAction.Read, Number.isInteger(number) ? { issueNumber: number } : {});
+  const about = authorize(CommunityIssuesAction.Read, Number.isInteger(number) ? { issueNumber: number } : {});
   const viewer = viewerOf(about);
   const options = issuesOptions();
   const view = issueView(req.params?.number, about);

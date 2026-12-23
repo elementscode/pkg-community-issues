@@ -1,6 +1,6 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedId, checkedNumber, checkedViewer, isId, typed } from "./checks";
-import { issueUrl, issuesHooks, issuesOptions, settle } from "./configure";
+import { issueUrl, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
 import {
   CLOSE_REASONS,
   CloseReason,
@@ -371,11 +371,7 @@ export function openIssue(input: NewIssue): Issue {
       `;
     }
 
-    const hooks = issuesHooks();
-
-    if (hooks.onOpened) {
-      settle(hooks.onOpened(issue));
-    }
+    reportOpened(issue);
 
     return issue;
   });
@@ -554,15 +550,8 @@ export function setStatus(
     });
 
     const issue = readIssue(stored.number, { userId: null, staff: true });
-    const hooks = issuesHooks();
 
-    if (hooks.onStatusChanged) {
-      settle(hooks.onStatusChanged(issue, stored.status, who.userId));
-    }
-
-    if (closing && hooks.onClosed) {
-      settle(hooks.onClosed(issue, who.userId));
-    }
+    reportStatusChanged(issue, stored.status, who.userId);
 
     return issue;
   });

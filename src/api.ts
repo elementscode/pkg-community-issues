@@ -3,7 +3,7 @@ import { typed } from "./checks";
 import { commentOn } from "./comments";
 import { authorize, viewerOf } from "./configure";
 import { issueStatus, submitIssue } from "./issues";
-import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, IssuesAction, SubmittedIssue } from "./models";
+import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, CommunityIssuesAction, SubmittedIssue } from "./models";
 
 /* The handlers of the JSON routes. Another system or an agent calls them.
    Each one calls the app's authorize hook first with its action and the
@@ -73,7 +73,7 @@ function objectBody<T>(req: Request): Partial<T> {
  * @server
  */
 export function submit(req: Request, res: Response): SubmittedIssue {
-  const about = authorize(IssuesAction.Create, { source: IssueSource.Api, request: req });
+  const about = authorize(CommunityIssuesAction.Create, { source: IssueSource.Api, request: req });
   const body = objectBody<SubmitBody>(req);
 
   const submitted = submitIssue({
@@ -102,7 +102,7 @@ export function submit(req: Request, res: Response): SubmittedIssue {
 export function status(req: Request, res: Response): IssueStatusReport {
   const number = Number(req.params?.number);
 
-  const about = authorize(IssuesAction.Read, {
+  const about = authorize(CommunityIssuesAction.Read, {
     source: IssueSource.Api,
     request: req,
     issueNumber: Number.isInteger(number) ? number : undefined,
@@ -119,7 +119,7 @@ export function status(req: Request, res: Response): IssueStatusReport {
 export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
 
-  const about = authorize(IssuesAction.Comment, {
+  const about = authorize(CommunityIssuesAction.Comment, {
     source: IssueSource.Api,
     request: req,
     issueNumber: Number.isInteger(number) ? number : undefined,

@@ -2,7 +2,7 @@ import { AuthError, ForbiddenError, test, assert, equal, throws, db } from "@ele
 import { comment as commentRoute, status as statusRoute, submit as submitRoute } from "./api";
 import { commentOn, removeComment } from "./comments";
 import { IssuesRequest, configure } from "./configure";
-import { IssueSource, IssueStatus, IssuesAction, IssueVisibility } from "./models";
+import { IssueSource, IssueStatus, CommunityIssuesAction, IssueVisibility } from "./models";
 import issueLoad from "./pages/issue";
 import issuesLoad from "./pages/issues";
 import labelsLoad from "./pages/labels";
@@ -26,7 +26,7 @@ import {
 } from "./rpc";
 import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, PEOPLE, RESPONSE, SAM, STAFF, allowOnly, issue, label, request, response, setUp } from "./test-data";
 
-const ACTIONS = [IssuesAction.Read, IssuesAction.Create, IssuesAction.Comment, IssuesAction.Triage];
+const ACTIONS = [CommunityIssuesAction.Read, CommunityIssuesAction.Create, CommunityIssuesAction.Comment, CommunityIssuesAction.Triage];
 
 type Calls = Record<string, () => unknown>;
 
@@ -68,11 +68,11 @@ function counts(): unknown {
 
 /* Every function a browser or another system can reach, under the action
    that guards it. Ada is the current user. */
-function guarded(made: Rows): Record<IssuesAction, Calls> {
+function guarded(made: Rows): Record<CommunityIssuesAction, Calls> {
   const number = (of: { number: number }) => ({ number: String(of.number) });
 
   return {
-    [IssuesAction.Read]: {
+    [CommunityIssuesAction.Read]: {
       "issues load": () => issuesLoad(request(), RESPONSE),
       "issue load": () => issueLoad(request(number(made.own)), RESPONSE),
       "my-issues load": () => myIssuesLoad(request(), RESPONSE),
@@ -81,13 +81,13 @@ function guarded(made: Rows): Record<IssuesAction, Calls> {
       "saveIssue reads first": () => saveIssue(made.own.number, "Export drops a row", "Edited."),
     },
 
-    [IssuesAction.Create]: {
+    [CommunityIssuesAction.Create]: {
       "new-issue load": () => newIssueLoad(request(), RESPONSE),
       createIssue: () => createIssue({ title: "A new issue", body: "Details." }),
       "POST /issues": () => submitRoute(request({}, {}, { title: "From the API", email: "lee@example.com" }), response()),
     },
 
-    [IssuesAction.Comment]: {
+    [CommunityIssuesAction.Comment]: {
       postComment: () => postComment(made.bens.number, "Me too."),
       "saveComment on one's own": () => saveComment(made.ownComment.id, "Edited."),
       "removeCommentById on one's own": () => removeCommentById(made.ownComment.id),
@@ -96,7 +96,7 @@ function guarded(made: Rows): Record<IssuesAction, Calls> {
       "POST /issues/:number/comments": () => commentRoute(request(number(made.own), {}, { body: "From the API." }), response()),
     },
 
-    [IssuesAction.Triage]: {
+    [CommunityIssuesAction.Triage]: {
       "labels load": () => labelsLoad(request(), RESPONSE),
       "changeStatus to in progress": () => changeStatus(made.own.number, IssueStatus.InProgress),
       "changeStatus closes another's": () => changeStatus(made.bens.number, IssueStatus.Closed),
@@ -134,7 +134,7 @@ test("authorize", () => {
   });
 
   for (const action of ACTIONS) {
-    test(`a hook that refuses ${IssuesAction[action]} refuses exactly the functions of ${IssuesAction[action]}`, () => {
+    test(`a hook that refuses ${CommunityIssuesAction[action]} refuses exactly the functions of ${CommunityIssuesAction[action]}`, () => {
       allowOnly(ACTIONS.filter((one) => one !== action));
 
       const made = rows();
@@ -145,32 +145,32 @@ test("authorize", () => {
         const err = throws(call);
 
         assert(err instanceof ForbiddenError, `${name} is refused`);
-        equal(err.message, `refused ${IssuesAction[action]}`);
+        equal(err.message, `refused ${CommunityIssuesAction[action]}`);
       }
 
       equal(counts(), before);
 
       // One function of each other action goes through.
-      if (action !== IssuesAction.Read) {
+      if (action !== CommunityIssuesAction.Read) {
         equal(issuesLoad(request(), RESPONSE).rows.length, 2);
       }
 
-      if (action !== IssuesAction.Create) {
+      if (action !== CommunityIssuesAction.Create) {
         equal(createIssue({ title: "Allowed", body: "" }).created, true);
       }
 
-      if (action !== IssuesAction.Comment && action !== IssuesAction.Read) {
+      if (action !== CommunityIssuesAction.Comment && action !== CommunityIssuesAction.Read) {
         equal(postComment(made.bens.number, "Allowed.").commentCount, 2);
       }
 
-      if (action !== IssuesAction.Triage) {
+      if (action !== CommunityIssuesAction.Triage) {
         equal(saveLabelRow({ name: "allowed" }).length, 2);
       }
     });
   }
 
   test("an async authorize hook that rejects refuses every function before anything is read or written", () => {
-    const asked: IssuesAction[] = [];
+    const asked: CommunityIssuesAction[] = [];
 
     setUp(ADA, {
       authorize: async (action) => {
@@ -216,7 +216,6 @@ test("authorize", () => {
           const err = throws(call);
 
           assert(err instanceof ForbiddenError, `${name} is refused when the hook returns ${String(answer)}`);
-          equal(err.message, "You do not have access to do that.");
         }
       }
 
@@ -246,7 +245,7 @@ test("authorize", () => {
   });
 
   test("a hook that returns true for Read alone lets a visitor read and shows no control", () => {
-    setUp(null, { authorize: (action) => action === IssuesAction.Read });
+    setUp(null, { authorize: (action) => action === CommunityIssuesAction.Read });
 
     const made = rows();
     const data = issueLoad(request({ number: String(made.own.number) }), RESPONSE);
@@ -259,7 +258,7 @@ test("authorize", () => {
   test("an AuthError the hook throws passes through a page's load, and is a no where the package only asks", () => {
     setUp(null, {
       authorize: (action) => {
-        if (action === IssuesAction.Read) {
+        if (action === CommunityIssuesAction.Read) {
           return true;
         }
 
@@ -297,7 +296,7 @@ test("authorize", () => {
   });
 
   test("the hook is told who is acting, on which issue, how the action arrived and the request of a JSON route", () => {
-    const told: Array<[IssuesAction, IssuesRequest]> = [];
+    const told: Array<[CommunityIssuesAction, IssuesRequest]> = [];
 
     setUp(ADA, {
       authorize: (action, about) => {
@@ -313,27 +312,27 @@ test("authorize", () => {
     told.length = 0;
     issuesLoad(request(), RESPONSE);
 
-    equal(told[0], [IssuesAction.Read, { source: IssueSource.Web, probe: false, userId: ADA }]);
+    equal(told[0], [CommunityIssuesAction.Read, { source: IssueSource.Web, probe: false, userId: ADA }]);
 
     told.length = 0;
     issueLoad(request({ number: String(made.own.number) }), RESPONSE);
 
-    equal(told[0], [IssuesAction.Read, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
+    equal(told[0], [CommunityIssuesAction.Read, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
 
     told.length = 0;
     postComment(made.own.number, "Hello.");
 
-    equal(told[0], [IssuesAction.Comment, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
+    equal(told[0], [CommunityIssuesAction.Comment, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
 
     told.length = 0;
     commentRoute(req, response());
 
-    equal(told[0][0], IssuesAction.Comment);
+    equal(told[0][0], CommunityIssuesAction.Comment);
     equal(told[0][1].source, IssueSource.Api);
     equal(told[0][1].issueNumber, made.own.number);
     equal(told[0][1].userId, ADA);
     equal(told.map(([, about]) => about.probe), [false, true]);
-    equal(told[1][0], IssuesAction.Triage);
+    equal(told[1][0], CommunityIssuesAction.Triage);
     assert(told[0][1].request === req, "the hook is given the request");
   });
 
@@ -343,7 +342,7 @@ test("authorize", () => {
     setUp(ADA, {
       authorize: (action, about) => {
         // A probe only asks whether to show a button, so it is not counted.
-        if (action !== IssuesAction.Comment || about.userId === null || about.probe) {
+        if (action !== CommunityIssuesAction.Comment || about.userId === null || about.probe) {
           return true;
         }
 

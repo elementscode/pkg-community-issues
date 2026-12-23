@@ -1,6 +1,6 @@
 import { ForbiddenError, NotFoundError, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedViewer, isId, typed } from "./checks";
-import { issuesHooks, settle } from "./configure";
+import { reportCommented, reportsComments } from "./configure";
 import { findIssue, issueColumns, readableBy, setStatus, touchActivity } from "./issues";
 import { Comment, CommentBy, ISSUE_SOURCES, Issue, IssueSource, IssueStatus, Viewer } from "./models";
 
@@ -140,10 +140,8 @@ export function commentOn(number: number | string, body: string, viewer: Viewer,
       setStatus(issue.number, IssueStatus.Open, { userId: who.userId, staff: true });
     }
 
-    const hooks = issuesHooks();
-
-    if (hooks.onCommented) {
-      settle(hooks.onCommented(findIssue(issue.number, { userId: null, staff: true }), comment));
+    if (reportsComments()) {
+      reportCommented(findIssue(issue.number, { userId: null, staff: true }), comment);
     }
 
     return comment;

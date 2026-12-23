@@ -1,7 +1,7 @@
 import { Request, Response } from "@elements/app";
 import { allowed, authorize, issuesOptions } from "../../configure";
 import { listIssues } from "../../issues";
-import { IssuesAction } from "../../models";
+import { CommunityIssuesAction } from "../../models";
 import { IssueRowView, issueRows } from "../../view";
 
 /**
@@ -34,7 +34,7 @@ export interface MyIssuesData {
  * @server
  */
 export default function load(req: Request, res: Response): MyIssuesData {
-  const about = authorize(IssuesAction.Read);
+  const about = authorize(CommunityIssuesAction.Read);
   const options = issuesOptions();
   const viewer = { userId: about.userId, staff: false };
 
@@ -53,6 +53,6 @@ export default function load(req: Request, res: Response): MyIssuesData {
     signedIn: about.userId !== null,
     open: mine(true),
     closed: mine(false),
-    canCreate: allowed(IssuesAction.Create, about),
+    canCreate: allowed(CommunityIssuesAction.Create, about),
   };
 }

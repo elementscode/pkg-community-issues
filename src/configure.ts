@@ -2,11 +2,11 @@ import { AuthError, ForbiddenError, Request } from "@elements/app";
 import {
   Assignee,
   Comment,
+  CommunityIssuesAction,
   Issue,
   IssueSource,
   IssueStatus,
   IssueVisibility,
-  IssuesAction,
   Person,
   Viewer,
 } from "./models";
@@ -81,7 +81,7 @@ export interface IssuesHooks {
    * and spam checks belong in this hook: it is given who is acting, on
    * which issue, and the request of a JSON route.
    */
-  authorize?: (action: IssuesAction, about: IssuesRequest) => boolean | Promise<boolean>;
+  authorize?: (action: CommunityIssuesAction, about: IssuesRequest) => boolean | Promise<boolean>;
 
   /** The id of the current user. Null, or no hook, is nobody signed in. */
   currentUserId?: () => string | null | Promise<string | null>;
@@ -96,7 +96,10 @@ export interface IssuesHooks {
   /** The users an issue can be assigned to. With no hook the issue page offers no assignee. */
   assignees?: () => Assignee[] | Promise<Assignee[]>;
 
-  /** Called when an issue is submitted, in the same `db.tx()`. A throw undoes the issue. */
+  /**
+   * Called when an issue is submitted, in the same `db.tx()`. A throw undoes
+   * the issue. An app emails the submitter from it, with issueReceivedData.
+   */
   onOpened?: (issue: Issue) => unknown;
 
   /** Called when a comment is added, in the same `db.tx()`. */
@@ -104,7 +107,8 @@ export interface IssuesHooks {
 
   /**
    * Called when an issue's status changes, in the same `db.tx()`, with the
-   * status it had. An app emails the submitter from it.
+   * status it had. An app emails the submitter from it, with
+   * issueStatusChangedData.
    */
   onStatusChanged?: (issue: Issue, from: IssueStatus, byUserId: string | null) => unknown;
 
@@ -141,33 +145,29 @@ export function issuesOptions(): Required<IssuesOptions> {
   return options;
 }
 
-/** @server */
-export function issuesHooks(): IssuesHooks {
-  return hooks;
-}
-
-/**
- * Returns the value of a hook that may be async. The build awaits this
- * call, so the functions that call hooks are written like the rest of the
- * package, without `await`.
- *
- * @redirect to=settleAsync
- */
-export function settle<T>(value: T | Promise<T>): T {
-  return value as T;
-}
-
-export async function settleAsync<T>(value: T | Promise<T>): Promise<T> {
-  return await value;
+/* The error a function throws when it is called by the name that has the
+   `@redirect` build tag and the build did not redirect the call. */
+function notRedirected(name: string): Error {
+  return new Error(`@elements/community-issues: ${name}() is called through ${name}Async().`);
 }
 
 /**
  * The id of the current user from the app's hook, or null with no hook.
  *
  * @server
+ * @redirect to=currentUserAsync
  */
 export function currentUser(): string | null {
-  return hooks.currentUserId ? settle(hooks.currentUserId()) ?? null : null;
+  throw notRedirected("currentUser");
+}
+
+/** @server */
+export async function currentUserAsync(): Promise<string | null> {
+  if (!hooks.currentUserId) {
+    return null;
+  }
+
+  return (await hooks.currentUserId()) ?? null;
 }
 
 /**
@@ -177,8 +177,17 @@ export function currentUser(): string | null {
  * current user in it.
  *
  * @server
+ * @redirect to=authorizeAsync
  */
-export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = {}): IssuesRequest {
+export function authorize(action: CommunityIssuesAction, about: Partial<IssuesRequest> = {}): IssuesRequest {
+  throw notRedirected("authorize");
+}
+
+/** @server */
+export async function authorizeAsync(
+  action: CommunityIssuesAction,
+  about: Partial<IssuesRequest> = {},
+): Promise<IssuesRequest> {
   if (!hooks.authorize) {
     throw new ForbiddenError(
       "@elements/community-issues: pass an authorize function to communityIssues.configure() to allow access.",
@@ -189,15 +198,15 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
     source: IssueSource.Web,
     probe: false,
     ...about,
-    userId: about.userId === undefined ? currentUser() : about.userId,
+    userId: about.userId === undefined ? await currentUserAsync() : about.userId,
   };
 
   // Only true allows. A hook that returns nothing, false or any other value
   // refuses, so a hook that forgets to answer never opens a page. An error
   // the hook throws, such as an AuthError that sends a signed-out person to
   // sign in, passes through unchanged.
-  if (settle(hooks.authorize(action, told)) !== true) {
-    throw new ForbiddenError("You do not have access to do that.");
+  if ((await hooks.authorize(action, told)) !== true) {
+    throw new ForbiddenError();
   }
 
   return told;
@@ -212,7 +221,7 @@ export function authorize(action: IssuesAction, about: Partial<IssuesRequest> = 
  *
  * @server
  */
-export function allowed(action: IssuesAction, about: Partial<IssuesRequest> = {}): boolean {
+export function allowed(action: CommunityIssuesAction, about: Partial<IssuesRequest> = {}): boolean {
   try {
     authorize(action, { ...about, probe: true });
 
@@ -235,7 +244,7 @@ export function allowed(action: IssuesAction, about: Partial<IssuesRequest> = {}
 export function viewerOf(about: IssuesRequest): Viewer {
   return {
     userId: about.userId,
-    staff: allowed(IssuesAction.Triage, about),
+    staff: allowed(CommunityIssuesAction.Triage, about),
   };
 }
 
@@ -243,9 +252,19 @@ export function viewerOf(about: IssuesRequest): Viewer {
  * The users an issue can be assigned to, from the app's hook, or none.
  *
  * @server
+ * @redirect to=assigneeOptionsAsync
  */
 export function assigneeOptions(): Assignee[] {
-  return hooks.assignees ? settle(hooks.assignees()) : [];
+  throw notRedirected("assigneeOptions");
+}
+
+/** @server */
+export async function assigneeOptionsAsync(): Promise<Assignee[]> {
+  if (!hooks.assignees) {
+    return [];
+  }
+
+  return await hooks.assignees();
 }
 
 /**
@@ -253,8 +272,14 @@ export function assigneeOptions(): Assignee[] {
  * The hook is called once for each different id.
  *
  * @server
+ * @redirect to=peopleOfAsync
  */
 export function peopleOf(userIds: Array<string | null>): Map<string, Person> {
+  throw notRedirected("peopleOf");
+}
+
+/** @server */
+export async function peopleOfAsync(userIds: Array<string | null>): Promise<Map<string, Person>> {
   const people = new Map<string, Person>();
 
   for (const userId of userIds) {
@@ -262,12 +287,84 @@ export function peopleOf(userIds: Array<string | null>): Map<string, Person> {
       continue;
     }
 
-    const person = hooks.user ? settle(hooks.user(userId)) : null;
+    const person = hooks.user ? await hooks.user(userId) : null;
 
     people.set(userId, person ?? { name: "Member" });
   }
 
   return people;
+}
+
+/**
+ * Calls the app's `onOpened` hook, when one was passed. The caller is
+ * inside a `db.tx()`, so a throw in the hook undoes the issue.
+ *
+ * @server
+ * @redirect to=reportOpenedAsync
+ */
+export function reportOpened(issue: Issue): void {
+  throw notRedirected("reportOpened");
+}
+
+/** @server */
+export async function reportOpenedAsync(issue: Issue): Promise<void> {
+  if (hooks.onOpened) {
+    await hooks.onOpened(issue);
+  }
+}
+
+/**
+ * Whether the app passed an `onCommented` hook. commentOn reads the issue
+ * again for the hook only when there is one.
+ *
+ * @server
+ */
+export function reportsComments(): boolean {
+  return hooks.onCommented !== undefined;
+}
+
+/**
+ * Calls the app's `onCommented` hook, when one was passed, inside the
+ * caller's `db.tx()`.
+ *
+ * @server
+ * @redirect to=reportCommentedAsync
+ */
+export function reportCommented(issue: Issue, comment: Comment): void {
+  throw notRedirected("reportCommented");
+}
+
+/** @server */
+export async function reportCommentedAsync(issue: Issue, comment: Comment): Promise<void> {
+  if (hooks.onCommented) {
+    await hooks.onCommented(issue, comment);
+  }
+}
+
+/**
+ * Calls the app's `onStatusChanged` hook and, for a close, its `onClosed`
+ * hook after it, inside the caller's `db.tx()`.
+ *
+ * @server
+ * @redirect to=reportStatusChangedAsync
+ */
+export function reportStatusChanged(issue: Issue, from: IssueStatus, byUserId: string | null): void {
+  throw notRedirected("reportStatusChanged");
+}
+
+/** @server */
+export async function reportStatusChangedAsync(
+  issue: Issue,
+  from: IssueStatus,
+  byUserId: string | null,
+): Promise<void> {
+  if (hooks.onStatusChanged) {
+    await hooks.onStatusChanged(issue, from, byUserId);
+  }
+
+  if (issue.status === IssueStatus.Closed && hooks.onClosed) {
+    await hooks.onClosed(issue, byUserId);
+  }
 }
 
 /**

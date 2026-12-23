@@ -2,7 +2,7 @@ import { ForbiddenError, Request, Response } from "@elements/app";
 import { IssuesHooks, IssuesOptions, configure } from "./configure";
 import { openIssue } from "./issues";
 import { saveLabel } from "./labels";
-import { Issue, IssueVisibility, IssuesAction, Label, LabelColor, NewIssue, Person, Viewer } from "./models";
+import { Issue, IssueVisibility, CommunityIssuesAction, Label, LabelColor, NewIssue, Person, Viewer } from "./models";
 
 /* Invented people for the tests. The ids are fixed so a test can name
    them. Ada and Ben are customers, and Sam is staff. */
@@ -67,7 +67,7 @@ export function request(
 export function setUp(userId: string | null = ADA, fns: IssuesHooks = {}, opts: IssuesOptions = {}): void {
   configure({ path: "/support", ...opts }, {
     authorize: (action) => {
-      if (action === IssuesAction.Triage && userId !== SAM) {
+      if (action === CommunityIssuesAction.Triage && userId !== SAM) {
         throw new ForbiddenError("refused Triage");
       }
 
@@ -81,11 +81,11 @@ export function setUp(userId: string | null = ADA, fns: IssuesHooks = {}, opts: 
 }
 
 /** Configures the package with a hook that allows only the actions named. */
-export function allowOnly(actions: IssuesAction[], userId: string | null = ADA, fns: IssuesHooks = {}): void {
+export function allowOnly(actions: CommunityIssuesAction[], userId: string | null = ADA, fns: IssuesHooks = {}): void {
   setUp(userId, {
     authorize: (action) => {
       if (!actions.includes(action)) {
-        throw new ForbiddenError(`refused ${IssuesAction[action]}`);
+        throw new ForbiddenError(`refused ${CommunityIssuesAction[action]}`);
       }
 
       return true;

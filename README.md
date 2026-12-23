@@ -50,7 +50,7 @@ from `.` and `./models`. The TypeScript values are the Postgres labels.
 A label color is the name of an `@elements/ui` badge variant, so a label
 takes its color from the app's theme.
 
-`IssuesAction` is a TypeScript enum that is passed to the `authorize` hook
+`CommunityIssuesAction` is a TypeScript enum that is passed to the `authorize` hook
 and is not stored.
 
 ## Status
@@ -74,7 +74,7 @@ visibility of an issue whose submitter did not choose one. A support desk
 that receives order numbers and addresses sets it to `"private"`.
 
 A private issue is read by its submitter and by staff. Staff are the people
-the `authorize` hook allows `IssuesAction.Triage`. For anyone else, every
+the `authorize` hook allows `CommunityIssuesAction.Triage`. For anyone else, every
 page, every `@rpc` function, every JSON route and every exported function
 that takes an issue's number throws the same `NotFoundError` as for a
 number no issue has, the lists and the counts leave the issue out, and
@@ -102,7 +102,7 @@ configure(opts?: IssuesOptions, hooks?: IssuesHooks): void
 
 | Hook | Type | What it does |
 |---|---|---|
-| `authorize` | `(action: IssuesAction, about: IssuesRequest) => boolean \| Promise<boolean>` | Returns `true` to allow the action. Any other answer refuses. With no hook, every page, `@rpc` function and JSON route throws `ForbiddenError`. |
+| `authorize` | `(action: CommunityIssuesAction, about: IssuesRequest) => boolean \| Promise<boolean>` | Returns `true` to allow the action. Any other answer refuses. With no hook, every page, `@rpc` function and JSON route throws `ForbiddenError`. |
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | The id of the current user. Null, or no hook, is nobody signed in. |
 | `user` | `(userId: string) => Person \| null \| Promise<Person \| null>` | The `{ name, avatarUrl?, badge? }` of a user. Null, or no hook, shows "Member". |
 | `assignees` | `() => Assignee[] \| Promise<Assignee[]>` | The `{ id, name }` of each user an issue can be assigned to. With no hook the issue page has no assignee control. |
@@ -127,7 +127,7 @@ person who is not signed in, and that error reaches the app's error handler
 unchanged, so the app can send the person to sign in.
 
 The package allows nothing on its own. A visitor who is not signed in reads
-a public issue only when the hook returns `true` for `IssuesAction.Read`
+a public issue only when the hook returns `true` for `CommunityIssuesAction.Read`
 with a null `userId`.
 
 ### What `authorize` Is Told
@@ -409,7 +409,7 @@ The `url` must start with `/` or with `https://`.
 
 ## Moderation
 
-Staff are the people the `authorize` hook allows `IssuesAction.Triage`.
+Staff are the people the `authorize` hook allows `CommunityIssuesAction.Triage`.
 
 - **Remove a comment.** The Remove button on a comment, or
   `removeComment(commentId, reason, viewer)`. The row stays, with
@@ -441,7 +441,7 @@ opens only an `http`, `https` or `mailto` address or a path of the app.
 ```ts
 // setup/packages.ts
 import * as communityIssues from "@elements/community-issues";
-import { IssuesAction } from "@elements/community-issues";
+import { CommunityIssuesAction } from "@elements/community-issues";
 import { currentUser, findUser, listUsers } from "@elements/identity";
 import config from "#config";
 import { mailStatusChange } from "#app/shared/services/support-mail";
@@ -451,15 +451,15 @@ communityIssues.configure(config.communityIssues, {
     const user = currentUser();
 
     switch (action) {
-      case IssuesAction.Read:
+      case CommunityIssuesAction.Read:
         // Anyone reads the public issues, signed in or not.
         return true;
 
-      case IssuesAction.Create:
-      case IssuesAction.Comment:
+      case CommunityIssuesAction.Create:
+      case CommunityIssuesAction.Comment:
         return user !== undefined;
 
-      case IssuesAction.Triage:
+      case CommunityIssuesAction.Triage:
         return user !== undefined && user.roles.includes("support");
     }
 
@@ -520,7 +520,7 @@ app.route("/api/*", issuesRouter);
 ```
 
 To let a visitor who is not signed in submit a support request, return
-`true` for `IssuesAction.Create` with no user. The form then asks for a
+`true` for `CommunityIssuesAction.Create` with no user. The form then asks for a
 name and an email address.
 
 ## Tests

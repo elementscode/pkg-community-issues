@@ -38,7 +38,7 @@ import {
   saveIssueLabels,
 } from "./rpc";
 import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, NOBODY, RESPONSE, SAM, STAFF, allowOnly, label, privateIssue, request, response, setUp } from "./test-data";
-import { IssuesAction } from "./models";
+import { CommunityIssuesAction } from "./models";
 
 const SECRET = "Refund for order 1042";
 
@@ -242,7 +242,7 @@ test("private issues", () => {
     equal(statusRoute(request(params), response()).title, SECRET);
 
     // A key the app treats as staff: the hook allows Triage with no user.
-    allowOnly([IssuesAction.Read, IssuesAction.Comment, IssuesAction.Triage], null);
+    allowOnly([CommunityIssuesAction.Read, CommunityIssuesAction.Comment, CommunityIssuesAction.Triage], null);
 
     equal(statusRoute(request(params), response()).title, SECRET);
   });

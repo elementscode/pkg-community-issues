@@ -1,7 +1,7 @@
 import { Request, Response } from "@elements/app";
 import { authorize, issuesOptions } from "../../configure";
 import { listLabels } from "../../labels";
-import { IssuesAction, LabelWithCount } from "../../models";
+import { CommunityIssuesAction, LabelWithCount } from "../../models";
 
 /**
  * What the labels page shows. title is the page's title, for the app's
@@ -23,7 +23,7 @@ export interface LabelsData {
  * @server
  */
 export default function load(req: Request, res: Response): LabelsData {
-  authorize(IssuesAction.Triage);
+  authorize(CommunityIssuesAction.Triage);
 
   return {
     title: "Labels",

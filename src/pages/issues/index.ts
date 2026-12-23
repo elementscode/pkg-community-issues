@@ -3,7 +3,7 @@ import { isId } from "../../checks";
 import { allowed, authorize, issuesOptions, viewerOf } from "../../configure";
 import { countIssues, listIssues } from "../../issues";
 import { listLabels } from "../../labels";
-import { Assignee, IssueCounts, IssueFilter, IssuesAction } from "../../models";
+import { Assignee, IssueCounts, IssueFilter, CommunityIssuesAction } from "../../models";
 import { IssueRowView, LabelView, assigneesFor, issueRows } from "../../view";
 
 /** The filters of the issues page, as its address holds them. Empty is no filter. */
@@ -72,7 +72,7 @@ function userFilter(value: string, userId: string | null): string | undefined {
  * @server
  */
 export default function load(req: Request, res: Response): IssuesData {
-  const about = authorize(IssuesAction.Read);
+  const about = authorize(CommunityIssuesAction.Read);
   const viewer = viewerOf(about);
   const options = issuesOptions();
   const query = req.query ?? {};
@@ -123,7 +123,7 @@ export default function load(req: Request, res: Response): IssuesData {
     page,
     pageCount,
     signedIn: viewer.userId !== null,
-    canCreate: allowed(IssuesAction.Create, about),
+    canCreate: allowed(CommunityIssuesAction.Create, about),
     canTriage: viewer.staff,
   };
 }
