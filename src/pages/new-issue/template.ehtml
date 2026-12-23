@@ -29,7 +29,8 @@ const VISIBILITY_CHOICES = [
 ];
 
 /* Submits the form and opens the new issue, with its tracking key in the
-   address when it has one, so a submitter with no account can read it. */
+   address when it has one, so a submitter with no account can read it. The
+   button is no longer saving when the browser leaves. */
 async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void> {
   form.saving = true;
   form.error = "";
@@ -45,6 +46,7 @@ async function onSubmit(data: NewIssueData, form: IssueFormState): Promise<void>
 
     const page = `${data.path}/${submitted.number}`;
 
+    form.saving = false;
     redirect(submitted.key === "" ? page : `${page}?key=${submitted.key}`);
   } catch (err) {
     form.error = err instanceof Error && err.message ? err.message : "The issue was not submitted. Try again.";
