@@ -145,7 +145,7 @@ without `search`.
 | `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. | the caller authorizes |
 | `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. Each member of the filter is optional: `open` (`true` is open, in progress and waiting on customer), `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. | the caller authorizes |
 | `countIssues(filter, viewer): IssueCounts` | `{ open, closed }` for the filter. | the caller authorizes |
-| `commentOn(number, body, viewer, by?: CommentBy): Comment` | Adds a comment and calls `onCommented`. With no user in the viewer, `by` gives `{ name?, email?, source? }`, and `email` is required. | the caller authorizes |
+| `commentOn(number, body, viewer, by?: CommentBy): Comment` | Adds a comment and calls `onCommented`. With no user in the viewer, the author is the issue's submitter when the viewer has `keyIssueId`, and otherwise `by` gives `{ name?, email?, source? }` and `email` is required. | the caller authorizes |
 | `setStatus(number, status, viewer, closeReason?): Issue` | Changes the status, records the event, and calls `onStatusChanged` and, for a close, `onClosed`. | the caller authorizes |
 | `closeIssue(number, reason: CloseReason, viewer): Issue`, `reopenIssue(number, viewer): Issue` | `setStatus` to `closed` with a reason, and to `open`. | the caller authorizes |
 | `setLabels(number, labelIds: string[], viewer): Label[]` | Gives the issue exactly these labels and records each one added and removed. | the caller authorizes |
@@ -354,8 +354,8 @@ so the app decides how a caller proves who it is.
 | Route | Action | Body | Answer |
 |---|---|---|---|
 | `POST /issues` | `Create`. For a caller with no user, the hook must also return `true` for `SubmitForOthers`. | `{ title, body?, name?, email?, visibility?, source?, key? }` | 201, or 200 when `key` was sent before: `{ number, key, status, created, trackingUrl? }` |
-| `GET /issues/:number` | `Read` | none | 200: `{ number, title, status, statusName, closeReason, createdAt, lastActivityAt, commentCount }` |
-| `POST /issues/:number/comments` | `Comment`. The author is the user `currentUserId` returns. | `{ body, source? }` | 201: `{ id, number, createdAt }` |
+| `GET /issues/:number` | `Read`. `?key=` is the issue's tracking key. | none | 200: `{ number, title, status, statusName, closeReason, createdAt, lastActivityAt, commentCount }` |
+| `POST /issues/:number/comments` | `Comment`. The author is the user `currentUserId` returns, or with no user and the issue's tracking key as `key`, the issue's submitter. | `{ body, source?, key? }` | 201: `{ id, number, createdAt }` |
 
 A hook returns `true` for `SubmitForOthers` only after it has identified the
 caller from `about.request`, such as by a token in a header: the issue is

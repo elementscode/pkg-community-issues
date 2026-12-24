@@ -126,15 +126,8 @@ function commentAbout(number: number, key: string): Partial<IssuesRequest> {
  */
 export function postComment(number: number, body: string, key: string = ""): IssueView {
   const about = authorize(CommunityIssuesAction.Comment, commentAbout(number, key));
-  const viewer = viewerOf(about);
 
-  if (viewer.userId === null && viewer.keyIssueId !== undefined) {
-    const issue = findIssue(number, viewer);
-
-    commentOn(number, body, viewer, { name: issue.submitterName, email: issue.submitterEmail });
-  } else {
-    commentOn(number, body, viewer);
-  }
+  commentOn(number, body, viewerOf(about));
 
   return issueView(number, about);
 }

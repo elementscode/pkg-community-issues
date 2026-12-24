@@ -1,8 +1,8 @@
 import { Request, Response } from "@elements/app";
 import { typed } from "./checks";
 import { commentOn } from "./comments";
-import { authorize, trackingUrlOf, viewerOf } from "./configure";
-import { aboutIssue, fileIssue, issueStatus, submitted } from "./issues";
+import { IssuesRequest, authorize, trackingUrlOf, viewerOf } from "./configure";
+import { aboutIssue, fileIssue, issueIdForKey, issueStatus, submitted } from "./issues";
 import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, CommunityIssuesAction, SubmittedIssue } from "./models";
 
 /* The handlers of the JSON routes. Another system or an agent calls them.
@@ -40,6 +40,12 @@ export interface CommentBody {
 
   /** "api", "email" or "agent". Left out, "api". */
   source?: IssueSource;
+
+  /**
+   * The issue's tracking key, for a caller with no user. The comment is
+   * then the submitter's, with the name and the address the issue holds.
+   */
+  key?: string;
 }
 
 /** What `POST /issues/:number/comments` answers. */
@@ -117,35 +123,53 @@ export function submit(req: Request, res: Response): SubmitReceipt {
   return receipt;
 }
 
+/* What the hook is told of a request for the issue in the route: the
+   stored issue, the request and, when `key` is that issue's tracking key,
+   the issue's id. With a key, Read is authorized before the key is checked,
+   as the issue page does. A key that is not the issue's changes nothing. */
+function keyed(req: Request, key: unknown): Partial<IssuesRequest> {
+  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
+
+  if (typeof key !== "string" || key === "") {
+    return stored;
+  }
+
+  authorize(CommunityIssuesAction.Read, stored);
+
+  const keyIssueId = issueIdForKey(req.params?.number, key);
+
+  return keyIssueId === undefined ? stored : { ...stored, keyIssueId };
+}
+
 /**
  * `GET /issues/:number`: where an issue stands. A private issue answers
- * 404 unless the caller is its submitter or staff. In the JSON a caller
- * receives, each date is an ISO 8601 instant.
+ * 404 unless the caller is its submitter or staff, or the address has the
+ * issue's tracking key as `?key=`. In the JSON a caller receives, each
+ * date is an ISO 8601 instant.
  *
  * @server
  */
 export function status(req: Request, res: Response): IssueStatusReport {
-  const about = authorize(CommunityIssuesAction.Read, {
-    ...aboutIssue(req.params?.number),
-    source: IssueSource.Api,
-    request: req,
-  });
+  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
+  const read = authorize(CommunityIssuesAction.Read, stored);
+  const keyIssueId = issueIdForKey(req.params?.number, req.query?.key);
 
-  return issueStatus(req.params?.number, viewerOf(about));
+  return issueStatus(req.params?.number, viewerOf(keyIssueId === undefined ? read : { ...read, keyIssueId }));
 }
 
 /**
- * `POST /issues/:number/comments`: adds the current user's comment. It
- * answers 201. The author is the user the app's currentUserId hook names
- * for the request, never a name or an address in the body.
+ * `POST /issues/:number/comments`: adds a comment. It answers 201. The
+ * author is the user the app's currentUserId hook names for the request.
+ * With no user and the issue's tracking key in the body, the author is the
+ * issue's submitter. It is never a name or an address in the body.
  *
  * @server
  */
 export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
-  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
-  const about = authorize(CommunityIssuesAction.Comment, stored);
   const body = objectBody<CommentBody>(req);
+  const stored = keyed(req, body.key);
+  const about = authorize(CommunityIssuesAction.Comment, stored);
 
   const added = commentOn(req.params?.number, String(body.body ?? ""), viewerOf(about), {
     source: sourceOf(body.source),

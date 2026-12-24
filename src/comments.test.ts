@@ -101,7 +101,13 @@ test("comments", () => {
 
     equal(findIssue(byEmail.number, STAFF).status, IssueStatus.WaitingOnCustomer);
 
+    // The submitter's address in `by` does not make the caller the
+    // submitter. The holder of the issue's tracking key is.
     commentOn(byEmail.number, "Here it is.", NOBODY, { email: "lee@example.com" });
+
+    equal(findIssue(byEmail.number, STAFF).status, IssueStatus.WaitingOnCustomer);
+
+    commentOn(byEmail.number, "Here it is.", { userId: null, staff: false, keyIssueId: byEmail.id });
 
     equal(findIssue(byEmail.number, STAFF).status, IssueStatus.Open);
   });

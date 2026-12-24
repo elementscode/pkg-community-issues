@@ -119,29 +119,36 @@ export function listComments(number: number | string, viewer: Viewer): Comment[]
 }
 
 /**
- * Adds a comment to an issue. The author is the viewer's user, or with no
- * user the email address in `by`. When the submitter comments on an issue
- * that is waiting on the customer, the issue goes back to open. The app's
- * onCommented hook is called in the same transaction.
+ * Adds a comment to an issue. The author is the viewer's user. With no
+ * user and the issue's tracking key in the viewer, the author is the
+ * issue's submitter, with the name and the email address the issue holds.
+ * With neither, it is the name and the email address in `by`.
+ *
+ * When the submitter comments on an issue that is waiting on the customer,
+ * the issue goes back to open. The submitter is the issue's user, or the
+ * holder of its tracking key, and never an email address in `by`. The
+ * app's onCommented hook is called in the same transaction.
  *
  * @server
  */
 export function commentOn(number: number | string, body: string, viewer: Viewer, by: CommentBy = {}): Comment {
   const who = checkedViewer(viewer);
   const text = checkedBody(body);
-  const email = who.userId === null ? checkedEmail(by.email) : null;
   const source = by.source ?? IssueSource.Web;
 
   if (!ISSUE_SOURCES.includes(source)) {
     throw new ValidationError("A comment's source is web, api, email or agent.");
   }
 
-  if (who.userId === null && email === null) {
-    throw new ValidationError("A comment needs a signed-in author or an email address.");
-  }
-
   return db.tx(() => {
     const issue = findIssue(number, who);
+    const keyed = who.userId === null && who.keyIssueId === issue.id;
+    const email = who.userId !== null ? null : keyed ? issue.submitterEmail : checkedEmail(by.email);
+    const name = who.userId !== null ? null : keyed ? issue.submitterName : typed(by.name);
+
+    if (who.userId === null && email === null) {
+      throw new ValidationError("A comment needs a signed-in author or an email address.");
+    }
 
     const comment = db.query<Comment>`
       insert into communityIssues.comments as c (
@@ -154,7 +161,7 @@ export function commentOn(number: number | string, body: string, viewer: Viewer,
       ) values (
         ${issue.id},
         ${who.userId},
-        ${who.userId === null ? typed(by.name) : null},
+        ${name},
         ${email},
         ${text},
         ${source}
@@ -164,9 +171,7 @@ export function commentOn(number: number | string, body: string, viewer: Viewer,
 
     touchActivity(issue.id);
 
-    const fromSubmitter = who.userId !== null
-      ? who.userId === issue.submitterUserId
-      : issue.submitterUserId === null && email === issue.submitterEmail;
+    const fromSubmitter = who.userId !== null ? who.userId === issue.submitterUserId : keyed;
 
     if (fromSubmitter && issue.status === IssueStatus.WaitingOnCustomer) {
       // The submitter can read the issue, so the change is made as them.

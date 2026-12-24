@@ -1,11 +1,11 @@
 import { ForbiddenError, NotFoundError, ValidationError, test, assert, equal, throws } from "@elements/app";
 import { comment, status, submit } from "./api";
-import { listComments } from "./comments";
+import { commentOn, listComments } from "./comments";
 import { IssuesHooks, configure } from "./configure";
 import { countIssues, findIssue, listEvents, setStatus } from "./issues";
-import { trackingQuery } from "./key";
+import { trackingKey, trackingQuery } from "./key";
 import { ClientKeyTakenError, CommunityIssuesAction, Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
-import { ADA, BEN, STAFF, issue, request, response, setUp } from "./test-data";
+import { ADA, BEN, NOBODY, STAFF, issue, request, response, setUp } from "./test-data";
 
 test("JSON routes", () => {
   test("POST /issues files an issue for a name and an email and answers 201 with the number and no address", () => {
@@ -196,6 +196,57 @@ test("JSON routes", () => {
     assert(throws(() => comment(request(params, {}, { body: " " }), response())) instanceof ValidationError);
     assert(throws(() => comment(request({ number: "999999" }, {}, { body: "x" }), response())) instanceof NotFoundError);
     equal(listComments(filed.number, STAFF).length, 1);
+  });
+
+  test("the submitter is the issue's user or the holder of its tracking key, never an email address that was sent", () => {
+    setUp(null, {}, { trackingSecret: "a secret only the app knows" });
+
+    const filed = issue("By email", { submitterUserId: null, submitterName: "Lee Wong", submitterEmail: "lee@example.com" });
+    const params = { number: String(filed.number) };
+    const key = trackingKey(filed);
+
+    setStatus(filed.number, IssueStatus.WaitingOnCustomer, STAFF);
+
+    // A server function's caller that names the submitter's address adds a
+    // comment under it, and the issue still waits on the customer.
+    commentOn(filed.number, "I am Lee, honest.", NOBODY, { name: "Lee Wong", email: "lee@example.com" });
+
+    equal(findIssue(filed.number, STAFF).status, IssueStatus.WaitingOnCustomer);
+
+    // The route with no user: no key and a wrong key are refused, and the
+    // address in the body opens nothing.
+    for (const wrong of [undefined, "", `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`]) {
+      const err = throws(() => comment(request(params, {}, { body: "Open it.", email: "lee@example.com", key: wrong }), response()));
+
+      assert(err instanceof ForbiddenError, `the key ${wrong} is refused`);
+      equal(err.message, new ForbiddenError().message);
+    }
+
+    equal(listComments(filed.number, STAFF).length, 1);
+    equal(findIssue(filed.number, STAFF).status, IssueStatus.WaitingOnCustomer);
+
+    // With the issue's key the comment is the submitter's, under the name
+    // and the address the issue holds, whatever the body says.
+    const res = response();
+    const answered = comment(request(params, {}, { body: "The order number is 1042.", name: "Mallory", email: "mallory@example.com", key }), res);
+    const stored = listComments(filed.number, STAFF).pop();
+
+    equal([res.statusCode, answered.number], [201, filed.number]);
+    equal([stored?.id, stored?.authorUserId, stored?.authorName, stored?.authorEmail], [answered.id, null, "Lee Wong", "lee@example.com"]);
+    equal(findIssue(filed.number, STAFF).status, IssueStatus.Open);
+
+    // The key reads the status of the one private issue it is for.
+    const secret = issue("Refund for order 1042", {
+      visibility: IssueVisibility.Private,
+      submitterUserId: null,
+      submitterEmail: "lee@example.com",
+    });
+
+    const secretParams = { number: String(secret.number) };
+
+    assert(throws(() => status(request(secretParams), response())) instanceof NotFoundError);
+    assert(throws(() => status(request(secretParams, { key }), response())) instanceof NotFoundError);
+    equal(status(request(secretParams, { key: trackingKey(secret) }), response()).title, "Refund for order 1042");
   });
 
   // The hook of an app that opens its pages to everyone and names no
