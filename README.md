@@ -180,7 +180,7 @@ package's write.
 
 | Hook | Type | Meaning |
 |---|---|---|
-| `authorize` | `(action: CommunityIssuesAction, about: IssuesRequest) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other answer, and no hook, is a `ForbiddenError`. An error the hook throws, such as `AuthError`, is thrown on unchanged. |
+| `authorize` | `(action: CommunityIssuesAction, about: IssuesRequest) => boolean \| Promise<boolean>` | Only `true` allows the action. Any other answer, and no hook, is a `ForbiddenError`. An error the hook throws, such as `AuthError`, is thrown on unchanged. `about` is `{ userId, source, issueNumber?, issue?, comment?, request?, keyIssueId?, probe }`. |
 | `currentUserId` | `() => string \| null \| Promise<string \| null>` | The id of the current user, a UUID. Null, or no hook, is nobody signed in. |
 | `user` | `(userId: string) => Person \| null \| Promise<Person \| null>` | How a user is shown: `{ name, avatarUrl?, badge? }`. Null, or no hook, shows "Member". |
 | `assignees` | `() => Assignee[] \| Promise<Assignee[]>` | The `{ id, name }` of each user an issue can be assigned to. With no hook the issue page has no assignee control. |
@@ -190,11 +190,36 @@ package's write.
 | `onClosed` | `(issue: Issue, byUserId: string \| null) => unknown` | The issue was closed. Called after `onStatusChanged`. |
 | `trackingUrl` | `(issue: Issue) => string \| Promise<string>` | The full address of the issue's page, which `POST /issues` answers with as `trackingUrl`. |
 
-`about` is `{ userId, source, issueNumber?, request?, keyIssueId?, probe }`.
-`source` is `web` for a page and `api` for a JSON route, which also sets
-`request`. `probe` is `true` when the package only asks, to decide which
-buttons to show: a hook that counts actions for a rate limit skips these
-calls.
+`about.userId` is the current user. For a page, an `@rpc` function and a JSON
+route that reads or changes one issue, `about.issue` is
+`{ number, submitterUserId, source, visibility }` of the stored issue, read
+by its number, and `about.issueNumber` is that number. For `saveComment`,
+`removeCommentById` and `restoreCommentById`, `about.comment` is
+`{ id, authorUserId }` of the stored comment, read by its id, and
+`about.issue` is the comment's issue. Each is left out when no issue or
+comment is stored under the number or id that was sent. `about.source` is
+`web` for a page and `api` for a JSON route, which also sets `request`.
+`probe` is `true` when the package only asks, to decide which buttons to
+show: a hook that counts actions for a rate limit skips these calls.
+
+This hook allows a signed-in customer the issues they submitted and the
+comments they wrote, and refuses `Triage`:
+
+```ts setup/packages.ts
+communityIssues.configure({}, {
+  authorize: (action, about) => {
+    if (action === CommunityIssuesAction.Triage || about.userId === null) {
+      return false;
+    }
+
+    if (about.comment !== undefined) {
+      return about.comment.authorUserId === about.userId;
+    }
+
+    return about.issue === undefined || about.issue.submitterUserId === about.userId;
+  },
+});
+```
 
 `onOpened` sends the email that says an issue was received, with `email()`
 of `@elements/app` and the app's own `@email` template, which holds

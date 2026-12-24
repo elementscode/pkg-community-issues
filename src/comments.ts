@@ -1,6 +1,6 @@
 import { ForbiddenError, NotFoundError, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedViewer, isId, typed } from "./checks";
-import { reportCommented, reportsComments } from "./configure";
+import { CommentAbout, IssuesRequest, aboutOf, reportCommented, reportsComments } from "./configure";
 import { findIssue, issueColumns, readableBy, setStatus, touchActivity } from "./issues";
 import { Comment, CommentBy, ISSUE_SOURCES, Issue, IssueSource, IssueStatus, Viewer } from "./models";
 
@@ -64,6 +64,39 @@ function readComment(commentId: unknown, viewer: Viewer): { comment: Comment; is
   `.firstOrThrow(NOT_FOUND);
 
   return { comment, issue };
+}
+
+/**
+ * What the authorize hook is told of the comment with an id: the stored
+ * comment's author, and the number, submitter, source and visibility of
+ * the issue it is on, whoever is asking. The hook is the only reader. It
+ * is empty for an id no comment has.
+ *
+ * @server
+ */
+export function aboutComment(commentId: unknown): Partial<IssuesRequest> {
+  if (!isId(commentId)) {
+    return {};
+  }
+
+  const stored = db.query<Pick<Issue, "number" | "submitterUserId" | "source" | "visibility"> & CommentAbout>`
+    select
+      c.id,
+      c.authorUserId,
+      i.number::int as number,
+      i.submitterUserId,
+      i.source,
+      i.visibility
+    from communityIssues.comments c
+    join communityIssues.issues i on i.id = c.issueId
+    where c.id = ${commentId}
+  `.first();
+
+  if (!stored) {
+    return {};
+  }
+
+  return { ...aboutOf(stored), comment: { id: stored.id, authorUserId: stored.authorUserId } };
 }
 
 /**

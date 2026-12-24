@@ -33,6 +33,30 @@ export interface IssuesOptions {
   trackingSecret?: string;
 }
 
+/**
+ * The stored issue an action reads or changes, as the authorize hook is
+ * told of it. Each value is read from the issue's row, never from what the
+ * browser or a caller sent.
+ */
+export interface IssueAbout {
+  number: number;
+
+  /** The user who submitted the issue, or null for a submitter with no account. */
+  submitterUserId: string | null;
+
+  /** How the issue arrived. */
+  source: IssueSource;
+  visibility: IssueVisibility;
+}
+
+/** The stored comment an action changes, as the authorize hook is told of it. */
+export interface CommentAbout {
+  id: string;
+
+  /** The user who wrote the comment, or null for an author with no account. */
+  authorUserId: string | null;
+}
+
 /** What the authorize hook is told about the action, so it can refuse by person, by issue or by rate. */
 export interface IssuesRequest {
   /** The current user from the currentUserId hook, or null for nobody signed in. */
@@ -41,8 +65,25 @@ export interface IssuesRequest {
   /** How the action arrived: web for a page or a page's button, api for the JSON routes. */
   source: IssueSource;
 
-  /** The number of the issue acted on, when the action is on one issue. */
+  /**
+   * The number of the issue acted on, when the action is on one issue. It
+   * is the stored issue's number, and is left out when no issue has the
+   * number that was sent.
+   */
   issueNumber?: number;
+
+  /**
+   * The stored issue acted on, when the action reads or changes one issue
+   * or one comment: so `about.issue.submitterUserId === about.userId` is
+   * "their own issue". It is left out when no such issue is stored.
+   */
+  issue?: IssueAbout;
+
+  /**
+   * The stored comment acted on, when the action changes, removes or puts
+   * back one comment. `about.issue` is then the comment's issue.
+   */
+  comment?: CommentAbout;
 
   /** The request of a JSON route, so the hook can read a key from its headers. */
   request?: Request;
@@ -78,8 +119,9 @@ export interface IssuesHooks {
    * With no `authorize` passed, they all refuse. The package allows nothing
    * on its own: a visitor who is not signed in reads a public issue only
    * when this hook returns true for Read with a null userId. Rate limits
-   * and spam checks belong in this hook: it is given who is acting, on
-   * which issue, and the request of a JSON route.
+   * and spam checks belong in this hook: it is given who is acting, the
+   * stored issue and the stored comment acted on, and the request of a
+   * JSON route.
    */
   authorize?: (action: CommunityIssuesAction, about: IssuesRequest) => boolean | Promise<boolean>;
 
@@ -216,6 +258,24 @@ export async function authorizeAsync(
   }
 
   return told;
+}
+
+/**
+ * What the authorize hook is told of a stored issue: its number, and its
+ * submitter, source and visibility as the row holds them.
+ *
+ * @server
+ */
+export function aboutOf(issue: Pick<Issue, "number" | "submitterUserId" | "source" | "visibility">): Partial<IssuesRequest> {
+  return {
+    issueNumber: issue.number,
+    issue: {
+      number: issue.number,
+      submitterUserId: issue.submitterUserId,
+      source: issue.source,
+      visibility: issue.visibility,
+    },
+  };
 }
 
 /**

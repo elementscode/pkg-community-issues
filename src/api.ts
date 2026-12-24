@@ -2,13 +2,14 @@ import { Request, Response } from "@elements/app";
 import { typed } from "./checks";
 import { commentOn } from "./comments";
 import { authorize, trackingUrlOf, viewerOf } from "./configure";
-import { fileIssue, issueStatus, submitted } from "./issues";
+import { aboutIssue, fileIssue, issueStatus, submitted } from "./issues";
 import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, CommunityIssuesAction, SubmittedIssue } from "./models";
 
 /* The handlers of the JSON routes. Another system or an agent calls them.
-   Each one calls the app's authorize hook first with its action and the
-   request, so the app decides how the caller proves who it is, for example
-   with a key in a header. The caller is the user the app's currentUserId
+   Each one calls the app's authorize hook first with its action, the
+   request and, for a route with a number, the stored issue, so the app
+   decides how the caller proves who it is, for example with a key in a
+   header. The caller is the user the app's currentUserId
    hook returns for the request, and is staff when the hook allows Triage. */
 
 /** The JSON body of `POST /issues`. */
@@ -118,12 +119,10 @@ export function submit(req: Request, res: Response): SubmitReceipt {
  * @server
  */
 export function status(req: Request, res: Response): IssueStatusReport {
-  const number = Number(req.params?.number);
-
   const about = authorize(CommunityIssuesAction.Read, {
+    ...aboutIssue(req.params?.number),
     source: IssueSource.Api,
     request: req,
-    issueNumber: Number.isInteger(number) ? number : undefined,
   });
 
   return issueStatus(req.params?.number, viewerOf(about));
@@ -138,9 +137,9 @@ export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
 
   const about = authorize(CommunityIssuesAction.Comment, {
+    ...aboutIssue(req.params?.number),
     source: IssueSource.Api,
     request: req,
-    issueNumber: Number.isInteger(number) ? number : undefined,
   });
 
   const body = objectBody<CommentBody>(req);

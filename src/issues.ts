@@ -1,6 +1,6 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import { checkedEmail, checkedId, checkedNumber, checkedViewer, isId, typed } from "./checks";
-import { issuesOptions, reportOpened, reportStatusChanged } from "./configure";
+import { IssuesRequest, aboutOf, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
 import { KeyedIssue, isTrackingKey, trackingKey } from "./key";
 import {
   CLOSE_REASONS,
@@ -115,6 +115,41 @@ export function issueIdForKey(number: unknown, key: unknown): string | undefined
   `.first();
 
   return issue && isTrackingKey(issue, key) ? issue.id : undefined;
+}
+
+/**
+ * What the authorize hook is told of the issue with a number: the stored
+ * row's number, submitter, source and visibility, whoever is asking. The
+ * hook is the only reader, and nothing of the row is returned to a page.
+ * It is empty for a number no issue has, so the hook is then told of no
+ * issue.
+ *
+ * @server
+ */
+export function aboutIssue(number: unknown): Partial<IssuesRequest> {
+  let checked: number;
+
+  try {
+    checked = checkedNumber(number);
+  } catch (err) {
+    if (err instanceof NotFoundError) {
+      return {};
+    }
+
+    throw err;
+  }
+
+  const stored = db.query<Pick<Issue, "number" | "submitterUserId" | "source" | "visibility">>`
+    select
+      i.number::int as number,
+      i.submitterUserId,
+      i.source,
+      i.visibility
+    from communityIssues.issues i
+    where i.number = ${checked}
+  `.first();
+
+  return stored ? aboutOf(stored) : {};
 }
 
 /* The number of an issue's comments that are not removed. */

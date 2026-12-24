@@ -1,4 +1,4 @@
-export { configure, IssuesHooks, IssuesOptions, IssuesRequest } from "./configure";
+export { configure, CommentAbout, IssueAbout, IssuesHooks, IssuesOptions, IssuesRequest } from "./configure";
 export * from "./models";
 export {
   assign,

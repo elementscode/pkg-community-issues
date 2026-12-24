@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
 import { authorize, viewerOf } from "../../configure";
-import { issueIdForKey } from "../../issues";
+import { aboutIssue, issueIdForKey } from "../../issues";
 import { listLabels } from "../../labels";
 import { Assignee, CommunityIssuesAction } from "../../models";
 import { IssueView, LabelView, assigneesFor, issueView } from "../../view";
@@ -60,8 +60,7 @@ export interface IssueData {
  * @server
  */
 export default function load(req: Request, res: Response): IssueData {
-  const number = Number(req.params?.number);
-  const read = authorize(CommunityIssuesAction.Read, Number.isInteger(number) ? { issueNumber: number } : {});
+  const read = authorize(CommunityIssuesAction.Read, aboutIssue(req.params?.number));
   const keyIssueId = issueIdForKey(req.params?.number, req.query?.key);
   const about = keyIssueId === undefined ? read : { ...read, keyIssueId };
   const viewer = viewerOf(about);

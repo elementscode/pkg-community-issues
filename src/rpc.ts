@@ -1,7 +1,8 @@
 import { NotFoundError } from "@elements/app";
-import { editComment, commentOn, issueOfComment, removeComment, restoreComment } from "./comments";
+import { aboutComment, editComment, commentOn, issueOfComment, removeComment, restoreComment } from "./comments";
 import { IssuesRequest, authorize, viewerOf } from "./configure";
 import {
+  aboutIssue,
   assign,
   editIssue,
   findIssue,
@@ -67,10 +68,13 @@ function ownOrTriage(number: number | string, userId: string | null, reopening: 
   return CommunityIssuesAction.Triage;
 }
 
-/* Authorizes an action on one issue and returns what the hook was told and
-   the viewer. */
-function allow(action: CommunityIssuesAction, issueNumber?: number): { about: IssuesRequest; viewer: Viewer } {
-  const about = authorize(action, issueNumber === undefined ? {} : { issueNumber });
+/* Authorizes an action and returns what the hook was told and the viewer.
+   `stored` is the stored issue, and for a comment the stored comment, that
+   the action is on: aboutIssue reads it by the issue's number and
+   aboutComment by the comment's id, so the hook is told what the rows hold
+   and nothing the browser sent. */
+function allow(action: CommunityIssuesAction, stored: Partial<IssuesRequest> = {}): { about: IssuesRequest; viewer: Viewer } {
+  const about = authorize(action, stored);
 
   return { about, viewer: viewerOf(about) };
 }
@@ -95,20 +99,22 @@ export function createIssue(form: IssueForm): SubmittedIssue {
   });
 }
 
-/* What the hook is told of a comment on an issue: the issue's number and,
+/* What the hook is told of a comment on an issue: the stored issue and,
    when `key` is that issue's tracking key, the issue's id. With a key, Read
-   is authorized before the issue is read to check the key, as the issue
-   page does. A key that is not the issue's changes nothing. */
+   is authorized before the key is checked, as the issue page does. A key
+   that is not the issue's changes nothing. */
 function commentAbout(number: number, key: string): Partial<IssuesRequest> {
+  const stored = aboutIssue(number);
+
   if (key === "") {
-    return { issueNumber: number };
+    return stored;
   }
 
-  authorize(CommunityIssuesAction.Read, { issueNumber: number });
+  authorize(CommunityIssuesAction.Read, stored);
 
   const keyIssueId = issueIdForKey(number, key);
 
-  return keyIssueId === undefined ? { issueNumber: number } : { issueNumber: number, keyIssueId };
+  return keyIssueId === undefined ? stored : { ...stored, keyIssueId };
 }
 
 /**
@@ -140,7 +146,7 @@ export function postComment(number: number, body: string, key: string = ""): Iss
  * @rpc
  */
 export function saveComment(commentId: string, body: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Comment);
+  const { about, viewer } = allow(CommunityIssuesAction.Comment, aboutComment(commentId));
   const edited = editComment(commentId, body, viewer);
 
   return issueView(issueOfComment(edited.id, viewer).issue.number, about);
@@ -153,11 +159,12 @@ export function saveComment(commentId: string, body: string): IssueView {
  * @rpc
  */
 export function removeCommentById(commentId: string, reason: string = ""): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Comment);
+  const stored = aboutComment(commentId);
+  const { about, viewer } = allow(CommunityIssuesAction.Comment, stored);
   const { comment, issue } = issueOfComment(commentId, viewer);
 
   if (viewer.userId === null || viewer.userId !== comment.authorUserId) {
-    authorize(CommunityIssuesAction.Triage, { issueNumber: issue.number });
+    authorize(CommunityIssuesAction.Triage, stored);
   }
 
   removeComment(commentId, reason, viewer);
@@ -171,7 +178,7 @@ export function removeCommentById(commentId: string, reason: string = ""): Issue
  * @rpc
  */
 export function restoreCommentById(commentId: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutComment(commentId));
   const restored = restoreComment(commentId, viewer);
 
   return issueView(issueOfComment(restored.id, viewer).issue.number, about);
@@ -184,10 +191,11 @@ export function restoreCommentById(commentId: string): IssueView {
  * @rpc
  */
 export function changeStatus(number: number, status: IssueStatus, closeReason: CloseReason | null = null): IssueView {
-  const first = authorize(CommunityIssuesAction.Read, { issueNumber: number });
+  const stored = aboutIssue(number);
+  const first = authorize(CommunityIssuesAction.Read, stored);
   const simple = status === IssueStatus.Closed || status === IssueStatus.Open;
   const action = simple ? ownOrTriage(number, first.userId, status === IssueStatus.Open) : CommunityIssuesAction.Triage;
-  const { about, viewer } = allow(action, number);
+  const { about, viewer } = allow(action, stored);
 
   setStatus(number, status, viewer, closeReason);
 
@@ -200,7 +208,7 @@ export function changeStatus(number: number, status: IssueStatus, closeReason: C
  * @rpc
  */
 export function saveIssueLabels(number: number, labelIds: string[]): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, number);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   setLabels(number, labelIds, viewer);
 
@@ -213,7 +221,7 @@ export function saveIssueLabels(number: number, labelIds: string[]): IssueView {
  * @rpc
  */
 export function assignIssue(number: number, assigneeUserId: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, number);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   assign(number, assigneeUserId === "" ? null : assigneeUserId, viewer);
 
@@ -226,7 +234,7 @@ export function assignIssue(number: number, assigneeUserId: string): IssueView {
  * @rpc
  */
 export function changeVisibility(number: number, visibility: IssueVisibility): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, number);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   setVisibility(number, visibility, viewer);
 
@@ -240,8 +248,9 @@ export function changeVisibility(number: number, visibility: IssueVisibility): I
  * @rpc
  */
 export function saveIssue(number: number, title: string, body: string): IssueView {
-  const first = authorize(CommunityIssuesAction.Read, { issueNumber: number });
-  const { about, viewer } = allow(ownOrTriage(number, first.userId), number);
+  const stored = aboutIssue(number);
+  const first = authorize(CommunityIssuesAction.Read, stored);
+  const { about, viewer } = allow(ownOrTriage(number, first.userId), stored);
 
   editIssue(number, { title, body }, viewer);
 
@@ -254,7 +263,7 @@ export function saveIssue(number: number, title: string, body: string): IssueVie
  * @rpc
  */
 export function removeIssueByNumber(number: number, reason: string = ""): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, number);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   removeIssue(number, reason, viewer);
 
@@ -267,7 +276,7 @@ export function removeIssueByNumber(number: number, reason: string = ""): IssueV
  * @rpc
  */
 export function restoreIssueByNumber(number: number): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, number);
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   restoreIssue(number, viewer);
 

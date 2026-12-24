@@ -1,6 +1,6 @@
-import { AuthError, ForbiddenError, test, assert, equal, throws, db } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws, db } from "@elements/app";
 import { comment as commentRoute, status as statusRoute, submit as submitRoute } from "./api";
-import { commentOn, removeComment } from "./comments";
+import { commentOn, listComments, removeComment } from "./comments";
 import { IssuesRequest, configure } from "./configure";
 import { IssueSource, IssueStatus, CommunityIssuesAction, IssueVisibility } from "./models";
 import issueLoad from "./pages/issue";
@@ -24,7 +24,7 @@ import {
   saveIssueLabels,
   saveLabelRow,
 } from "./rpc";
-import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, PEOPLE, RESPONSE, SAM, STAFF, allowOnly, issue, label, request, response, setUp } from "./test-data";
+import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, NO_ID, PEOPLE, RESPONSE, SAM, STAFF, allowOnly, issue, label, request, response, setUp } from "./test-data";
 
 const ACTIONS = [CommunityIssuesAction.Read, CommunityIssuesAction.Create, CommunityIssuesAction.Comment, CommunityIssuesAction.Triage];
 
@@ -309,6 +309,15 @@ test("authorize", () => {
     const made = rows();
     const req = request({ number: String(made.own.number) }, {}, { body: "From the API." });
 
+    const own = {
+      number: made.own.number,
+      submitterUserId: ADA,
+      source: IssueSource.Web,
+      visibility: IssueVisibility.Public,
+    };
+
+    const bens = { ...own, number: made.bens.number, submitterUserId: BEN };
+
     told.length = 0;
     issuesLoad(request(), RESPONSE);
 
@@ -317,12 +326,18 @@ test("authorize", () => {
     told.length = 0;
     issueLoad(request({ number: String(made.own.number) }), RESPONSE);
 
-    equal(told[0], [CommunityIssuesAction.Read, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
+    equal(told[0], [
+      CommunityIssuesAction.Read,
+      { source: IssueSource.Web, probe: false, issueNumber: own.number, issue: own, userId: ADA },
+    ]);
 
     told.length = 0;
-    postComment(made.own.number, "Hello.");
+    postComment(made.bens.number, "Hello.");
 
-    equal(told[0], [CommunityIssuesAction.Comment, { source: IssueSource.Web, probe: false, issueNumber: made.own.number, userId: ADA }]);
+    equal(told[0], [
+      CommunityIssuesAction.Comment,
+      { source: IssueSource.Web, probe: false, issueNumber: bens.number, issue: bens, userId: ADA },
+    ]);
 
     told.length = 0;
     commentRoute(req, response());
@@ -330,10 +345,222 @@ test("authorize", () => {
     equal(told[0][0], CommunityIssuesAction.Comment);
     equal(told[0][1].source, IssueSource.Api);
     equal(told[0][1].issueNumber, made.own.number);
+    equal(told[0][1].issue, own);
     equal(told[0][1].userId, ADA);
     equal(told.map(([, about]) => about.probe), [false, true]);
     equal(told[1][0], CommunityIssuesAction.Triage);
     assert(told[0][1].request === req, "the hook is given the request");
+  });
+
+  test("the hook is told the stored issue and the stored comment of every rpc function, and of no issue for a number none has", () => {
+    const told: Array<[CommunityIssuesAction, IssuesRequest]> = [];
+
+    setUp(SAM, {
+      authorize: (action, about) => {
+        if (!about.probe) {
+          told.push([action, about]);
+        }
+
+        return true;
+      },
+    });
+
+    const made = rows();
+
+    const bens = {
+      number: made.bens.number,
+      submitterUserId: BEN,
+      source: IssueSource.Web,
+      visibility: IssueVisibility.Public,
+    };
+
+    const params = { number: String(bens.number) };
+
+    /* Checks what the hook was told by the call before, and forgets it. */
+    const toldOf = (name: string, comment?: { id: string; authorUserId: string }) => {
+      assert(told.length > 0, `${name} asks the hook`);
+
+      for (const [, about] of told) {
+        equal([about.issueNumber, about.issue, about.comment], [bens.number, bens, comment], name);
+      }
+
+      told.length = 0;
+    };
+
+    told.length = 0;
+
+    issueLoad(request(params), RESPONSE);
+    toldOf("issue load");
+
+    statusRoute(request(params), response());
+    toldOf("GET /issues/:number");
+
+    commentRoute(request(params, {}, { body: "From the API." }), response());
+    toldOf("POST /issues/:number/comments");
+
+    postComment(bens.number, "Hello.");
+    toldOf("postComment");
+
+    changeStatus(bens.number, IssueStatus.InProgress);
+    toldOf("changeStatus");
+
+    saveIssueLabels(bens.number, [made.bug.id]);
+    toldOf("saveIssueLabels");
+
+    assignIssue(bens.number, SAM);
+    toldOf("assignIssue");
+
+    saveIssue(bens.number, "Cannot sign in", "Edited.");
+    toldOf("saveIssue");
+
+    removeIssueByNumber(bens.number, "Spam");
+    toldOf("removeIssueByNumber");
+
+    restoreIssueByNumber(bens.number);
+    toldOf("restoreIssueByNumber");
+
+    const comment = { id: made.bensComment.id, authorUserId: BEN };
+    const removed = { id: made.removed.id, authorUserId: BEN };
+
+    saveComment(comment.id, "Edited by staff.");
+    toldOf("saveComment", comment);
+
+    removeCommentById(comment.id, "Spam");
+    toldOf("removeCommentById", comment);
+
+    restoreCommentById(removed.id);
+    toldOf("restoreCommentById", removed);
+
+    // A change of visibility is asked about what the row held before it.
+    told.length = 0;
+    changeVisibility(bens.number, IssueVisibility.Private);
+
+    equal(told.map(([, about]) => about.issue), [bens]);
+
+    // A number and an id nothing has: the hook is told of no issue and no
+    // comment, whatever was sent.
+    told.length = 0;
+
+    assert(throws(() => saveIssueLabels(bens.number + 1000, [])) instanceof NotFoundError);
+    assert(throws(() => saveComment(NO_ID, "x")) instanceof NotFoundError);
+    assert(throws(() => saveComment("not-an-id", "x")) instanceof NotFoundError);
+    assert(throws(() => issueLoad(request({ number: "abc" }), RESPONSE)) instanceof NotFoundError);
+
+    for (const [, about] of told) {
+      equal([about.issueNumber, about.issue, about.comment], [undefined, undefined, undefined]);
+    }
+
+    equal(told.length, 4);
+  });
+
+  test("a hook that allows a customer their own issues and comments refuses another customer's through every rpc function and JSON route, and no row changes", () => {
+    // Ada is a customer. The hook allows her an issue she submitted and a
+    // comment she wrote, from what the rows hold, and allows nobody Triage.
+    setUp(ADA, {
+      authorize: (action, about) => {
+        if (action === CommunityIssuesAction.Triage || about.userId === null) {
+          return false;
+        }
+
+        if (about.comment !== undefined) {
+          return about.comment.authorUserId === about.userId;
+        }
+
+        return about.issue === undefined || about.issue.submitterUserId === about.userId;
+      },
+    });
+
+    const made = rows();
+    const bens = made.bens.number;
+    const params = { number: String(bens) };
+
+    const stored = () => db.query`
+      select
+        i.number,
+        i.title,
+        i.body,
+        i.status,
+        i.visibility,
+        i.assigneeUserId,
+        i.removedAt,
+        i.updatedAt,
+        i.lastActivityAt,
+        (
+          select jsonb_agg(jsonb_build_array(c.id, c.body, c.removedAt, c.updatedAt) order by c.id)
+          from communityIssues.comments c
+          where c.issueId = i.id
+        ) as comments,
+        (select count(*) from communityIssues.events e where e.issueId = i.id)::int as events,
+        (select count(*) from communityIssues.issueLabels il where il.issueId = i.id)::int as labels
+      from communityIssues.issues i
+      where i.number = ${bens}
+    `.firstOrThrow();
+
+    const before = stored();
+    const tables = counts();
+
+    const anothers: Record<string, () => unknown> = {
+      "issue load": () => issueLoad(request(params), RESPONSE),
+      "GET /issues/:number": () => statusRoute(request(params), response()),
+      "POST /issues/:number/comments": () => commentRoute(request(params, {}, { body: "From the API." }), response()),
+      postComment: () => postComment(bens, "Me too."),
+      saveComment: () => saveComment(made.bensComment.id, "Changed by Ada."),
+      removeCommentById: () => removeCommentById(made.bensComment.id),
+      restoreCommentById: () => restoreCommentById(made.removed.id),
+      "changeStatus closes": () => changeStatus(bens, IssueStatus.Closed),
+      "changeStatus to in progress": () => changeStatus(bens, IssueStatus.InProgress),
+      saveIssue: () => saveIssue(bens, "Mine now", "Changed by Ada."),
+      saveIssueLabels: () => saveIssueLabels(bens, [made.bug.id]),
+      assignIssue: () => assignIssue(bens, ADA),
+      changeVisibility: () => changeVisibility(bens, IssueVisibility.Private),
+      removeIssueByNumber: () => removeIssueByNumber(bens, "Spam"),
+      restoreIssueByNumber: () => restoreIssueByNumber(bens),
+    };
+
+    for (const [name, call] of Object.entries(anothers)) {
+      const err = throws(call);
+
+      assert(err instanceof ForbiddenError, `${name} is refused`);
+      equal(err.message, new ForbiddenError().message, `${name} is refused with the error and no words of its own`);
+      equal(stored(), before, `${name} changed nothing of Ben's issue`);
+    }
+
+    equal(counts(), tables);
+
+    // The same functions on her own issue and her own comment.
+    const own = made.own.number;
+    const ownParams = { number: String(own) };
+
+    equal(issueLoad(request(ownParams), RESPONSE).view.number, own);
+    equal(statusRoute(request(ownParams), response()).number, own);
+    equal(commentRoute(request(ownParams, {}, { body: "From the API." }), response()).number, own);
+    equal(postComment(own, "One more thing.").commentCount, 3);
+    equal(saveComment(made.ownComment.id, "More detail, edited.").timeline.map((item) => item.body).includes("More detail, edited."), true);
+    equal(saveIssue(own, "Export drops a row", "Edited.").title, "Export drops a row");
+    equal(changeStatus(own, IssueStatus.Closed).status, IssueStatus.Closed);
+    equal(changeStatus(own, IssueStatus.Open).status, IssueStatus.Open);
+    equal(removeCommentById(made.ownComment.id).commentCount, 2);
+    equal(stored(), before);
+  });
+
+  test("with a hook that looks at the action alone, a customer changes no comment of another customer", () => {
+    setUp(ADA);
+
+    const made = rows();
+    const before = listComments(made.bens.number, STAFF);
+
+    const anothers: Record<string, () => unknown> = {
+      saveComment: () => saveComment(made.bensComment.id, "Changed by Ada."),
+      removeCommentById: () => removeCommentById(made.bensComment.id),
+      restoreCommentById: () => restoreCommentById(made.removed.id),
+    };
+
+    for (const [name, call] of Object.entries(anothers)) {
+      assert(throws(call) instanceof ForbiddenError, `${name} is refused`);
+      equal(listComments(made.bens.number, STAFF), before, `${name} changed no comment`);
+    }
+
+    equal(saveComment(made.ownComment.id, "Edited.").number, made.own.number);
   });
 
   test("a hook can refuse by rate: the fourth comment of a user is refused and not stored", () => {

@@ -1,5 +1,5 @@
 import { listComments } from "./comments";
-import { IssuesRequest, allowed, assigneeOptions, peopleOf, viewerOf } from "./configure";
+import { IssuesRequest, aboutOf, allowed, assigneeOptions, peopleOf, viewerOf } from "./configure";
 import { findIssue, listEvents } from "./issues";
 import {
   Assignee,
@@ -298,7 +298,15 @@ export function issueView(number: number | string, about: IssuesRequest, now: Da
   const issue = findIssue(number, viewer);
   const comments = listComments(issue.number, viewer);
   const events = listEvents(issue.number, viewer);
-  const canComment = allowed(CommunityIssuesAction.Comment, { ...about, issueNumber: issue.number });
+
+  // The page asks about the issue it shows, as the row holds it, and about
+  // no comment: an rpc function that changed one comment passes what its
+  // own hook call was told.
+  const asked: Partial<IssuesRequest> = { ...about, ...aboutOf(issue) };
+
+  delete asked.comment;
+
+  const canComment = allowed(CommunityIssuesAction.Comment, asked);
   const own = viewer.userId !== null && viewer.userId === issue.submitterUserId;
 
   const people = peopleOf([
