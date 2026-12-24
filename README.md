@@ -396,7 +396,8 @@ removed." Staff read a removed issue.
 
 Schema `communityIssues`. Every table has `createdAt` and `updatedAt`. A
 column that ends in `UserId` is the id of one of the app's users, a `uuid`
-with no foreign key. `body` is Markdown.
+with no foreign key. `body` is Markdown, and `<Body>` draws an image in it
+as a link.
 
 | Table | Columns | Keys and references |
 |---|---|---|

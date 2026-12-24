@@ -636,6 +636,38 @@ export function ago(at: Date, now: Date = new Date()): string {
   return at.getUTCFullYear() === now.getUTCFullYear() ? day : `${day}, ${at.getUTCFullYear()}`;
 }
 
+/**
+ * The Markdown of an issue or a comment with each image written as a link:
+ * `![a chart](https://example.com/chart.png)` becomes
+ * `[a chart](https://example.com/chart.png)`. A page that shows what a
+ * person wrote then loads no image from an address the person chose, and a
+ * reader opens the address only by following the link. Text inside a code
+ * span or a fenced code block is left as it was written. The words of an
+ * image are 300 characters at most, and each line is read once.
+ */
+export function imagesAsLinks(markdown: string): string {
+  let fenced = false;
+
+  return markdown.split("\n").map((line) => {
+    const start = line.trimStart();
+
+    if (start.startsWith("```") || start.startsWith("~~~")) {
+      fenced = !fenced;
+
+      return line;
+    }
+
+    if (fenced || !line.includes("![")) {
+      return line;
+    }
+
+    // The parts with an odd index are inside a code span.
+    return line.split("`").map((part, index) => {
+      return index % 2 === 1 ? part : part.replace(/!\[([^\]]{1,300})\]\(/g, "[$1](");
+    }).join("`");
+  }).join("\n");
+}
+
 /** The issue numbers a text names, as "#12". Each number is listed once. */
 export function issueNumbersIn(text: string): number[] {
   const found: number[] = [];
