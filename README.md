@@ -166,7 +166,7 @@ without `search`.
 | Function | Result | Access |
 |---|---|---|
 | `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. | the caller authorizes |
-| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, key, status, created }`. `key` is the tracking key, or `""`. A second call with the same `clientKey` returns the first issue with `created: false` to the submitter who filed it, and throws `ClientKeyTakenError` for another submitter. | the caller authorizes |
+| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, key, status, created }`. `key` is the tracking key, or `""`. A second call with the same `clientKey` returns the first issue with `created: false` to the caller that filed it (the same `submitterUserId`, or with none the same `source` and `submitterEmail`), and throws `ClientKeyTakenError` for any other. | the caller authorizes |
 | `issueStatus(number, viewer): IssueStatusReport` | What `GET /issues/:number` answers. | the caller authorizes |
 | `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. | the caller authorizes |
 | `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. Each member of the filter is optional: `open` (`true` is open, in progress and waiting on customer), `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text` (its first 200 characters are searched), `limit` and `offset`. | the caller authorizes |
@@ -372,10 +372,12 @@ stored under the `email` of the body.
 `email` is required when `currentUserId` returns `null`. `source` is `api`,
 `email` or `agent`. `key` in the body is the `clientKey` of `submitIssue`,
 and `key` in the answer is the issue's tracking key. A `key` sent again
-answers with the first issue only for the submitter who filed it, the same
-user or the same `email`. A failed request is answered 401 for a caller with no user
-on a route that needs one, 403 when `authorize` refuses, 404 for an issue the caller cannot read, 409 for a `key` another
-submitter's issue has and 422 for a body that is not valid.
+answers with the first issue for the caller that filed it: the same user,
+or with no user a request with the same `source` and the same `email` as
+the one that filed it. A failed request is answered 401 for a caller with
+no user on a route that needs one, 403 when `authorize` refuses, 404 for an
+issue the caller cannot read, 409 for a `key` another caller's issue has
+and 422 for a body that is not valid.
 
 ## Permissions
 

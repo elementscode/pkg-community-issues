@@ -476,9 +476,17 @@ export interface FiledIssue {
 /**
  * Files the issue submitIssue is given, or finds the first issue filed
  * with the same clientKey, and returns the row. The first issue is returned
- * only to the submitter who filed it: the same user, or with no user the
- * same email address. A key another submitter used throws
- * ClientKeyTakenError, which says nothing of the issue that has the key.
+ * only to the caller that filed it:
+ *
+ * - a user's issue, to the same user id;
+ * - an issue filed with no user, to a caller with no user that repeats its
+ *   own request: the same source and the same submitter address it gave
+ *   when it filed the issue. An address alone names nobody, so an issue
+ *   filed another way, such as from the form or with another source, is
+ *   not returned for its address.
+ *
+ * Any other caller gets ClientKeyTakenError, which says nothing of the
+ * issue that has the key.
  *
  * @server
  */
@@ -486,6 +494,7 @@ export function fileIssue(input: NewIssue): FiledIssue {
   const clientKey = checkedClientKey(input.clientKey);
   const userId = input.submitterUserId ?? null;
   const email = userId === null ? checkedEmail(input.submitterEmail) : null;
+  const source = input.source ?? IssueSource.Web;
 
   return db.tx(() => {
     if (clientKey !== null) {
@@ -502,7 +511,7 @@ export function fileIssue(input: NewIssue): FiledIssue {
       if (filed) {
         const same = filed.submitterUserId !== null
           ? filed.submitterUserId === userId
-          : userId === null && email !== null && filed.submitterEmail === email;
+          : userId === null && email !== null && filed.submitterEmail === email && filed.source === source;
 
         if (!same) {
           throw new ClientKeyTakenError();

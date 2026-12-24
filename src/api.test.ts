@@ -2,7 +2,7 @@ import { AuthError, ForbiddenError, NotFoundError, ValidationError, test, assert
 import { comment, status, submit } from "./api";
 import { commentOn, listComments } from "./comments";
 import { IssuesHooks, configure } from "./configure";
-import { countIssues, findIssue, listEvents, setStatus } from "./issues";
+import { countIssues, findIssue, listEvents, setStatus, submitIssue } from "./issues";
 import { trackingKey, trackingQuery } from "./key";
 import { ClientKeyTakenError, CommunityIssuesAction, Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
 import { ADA, BEN, NOBODY, STAFF, issue, request, response, setUp } from "./test-data";
@@ -83,7 +83,13 @@ test("JSON routes", () => {
 
     assert(lees.key !== "", "Lee's issue has a tracking key");
 
+    // An issue of Lee's that this route did not file: a server function
+    // filed it with the source of a page.
+    submitIssue({ title: "Refund for order 1042", submitterEmail: "lee@example.com", clientKey: "filed-another-way" });
+
     const others: Record<string, [string | null, Record<string, string>]> = {
+      "Lee's address with the key of an issue the route did not file": [null, { title: "x", email: "lee@example.com", key: "filed-another-way" }],
+      "Lee's address and key from a caller of another source": [null, { title: "x", email: "lee@example.com", key: "order-1042-damaged", source: "agent" }],
       "another address with Lee's key": [null, { title: "x", email: "mallory@example.com", key: "order-1042-damaged" }],
       "no address with Lee's key": [null, { title: "x", key: "order-1042-damaged" }],
       "a user with Lee's key": [BEN, { title: "x", email: "lee@example.com", key: "order-1042-damaged" }],
@@ -101,9 +107,10 @@ test("JSON routes", () => {
       assert(!JSON.stringify(err).includes(lees.key), `${name} is told no tracking key`);
     }
 
-    equal(countIssues({}, STAFF), { open: 2, closed: 0 });
+    equal(countIssues({}, STAFF), { open: 3, closed: 0 });
 
-    // The submitter who used a key is answered with their own issue.
+    // A caller that repeats its own request is answered with its issue: the
+    // same user, or with no user the same source and the same address.
     setUp(ADA, {}, { trackingSecret: "a secret only the app knows" });
 
     equal(submit(request({}, {}, { title: "Sent again", key: "export-row" }), response()).number, adas.number);
