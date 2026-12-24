@@ -12,7 +12,7 @@ import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Empty } from "@elements/ui/empty";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormRow, FormSection } from "@elements/ui/form-section";
+import { FormRow, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@elements/ui/item";
 import { NativeSelect } from "@elements/ui/native-select";
@@ -207,7 +207,7 @@ async function onDelete(shown: Shown, form: LabelForm, asking: Asking, e: MouseE
     <form class="community-issues-label-form" onsubmit={() => onSave(shown, form)}>
       <FormSection class="community-issues-label-fields">
         <FormRow>
-          <Field label="Name">
+          <Field label="Name" error={form.error}>
             <Input name="name" value={form.name} placeholder="billing" required />
           </Field>
 
@@ -220,15 +220,11 @@ async function onDelete(shown: Shown, form: LabelForm, asking: Asking, e: MouseE
           <Input name="description" value={form.description} placeholder="Optional" />
         </Field>
 
-        <p class={["community-issues-said", form.error && "is-error"]} role="alert">{form.error}</p>
-      </FormSection>
-
-      <FormFooter class="community-issues-label-fields">
-        <Button type="submit" variant="primary" class="community-issues-label-save" loading={form.saving}>
+        <Button slot="footer" type="submit" variant="primary" class="community-issues-label-save" loading={form.saving}>
           {form.id === "" ? "Add label" : "Save label"}
         </Button>
-        <Button disabled={form.id === ""} onclick={() => clear(form)}>Cancel</Button>
-      </FormFooter>
+        <Button slot="footer" disabled={form.id === ""} onclick={() => clear(form)}>Cancel</Button>
+      </FormSection>
     </form>
 
     <Empty
