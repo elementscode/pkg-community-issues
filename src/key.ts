@@ -24,7 +24,7 @@ function signature(issueId: string, secret: string): string {
 export function trackingKey(issue: KeyedIssue): string {
   const secret = issuesOptions().trackingSecret;
 
-  if (secret === "" || issue.submitterUserId !== null) {
+  if (typeof secret !== "string" || secret.trim() === "" || issue.submitterUserId !== null) {
     return "";
   }
 

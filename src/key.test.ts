@@ -1,4 +1,5 @@
 import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { createHmac } from "#crypto";
 import { commentOn, listComments } from "./comments";
 import {
   findIssue,
@@ -197,5 +198,38 @@ test("tracking keys", () => {
     setUp(null);
 
     equal([trackingKey(filed), trackingQuery(filed)], ["", ""]);
+  });
+
+  test("with no trackingSecret, or one of only spaces, a key signed with that secret opens nothing", () => {
+    setUp(null, {}, KEYED);
+
+    const filed = guestIssue();
+    const real = trackingKey(filed);
+    const params = { number: String(filed.number) };
+
+    for (const trackingSecret of ["", "   ", undefined]) {
+      const forged = createHmac("sha256", trackingSecret ?? "").update(filed.id).digest("base64url");
+      const name = `trackingSecret ${JSON.stringify(trackingSecret)}`;
+
+      setUp(null, {}, { trackingSecret });
+
+      equal([trackingKey(filed), trackingQuery(filed)], ["", ""], `${name} makes no key`);
+
+      for (const key of [forged, real, ""]) {
+        equal(isTrackingKey(filed, key), false, name);
+        assert(throws(() => issueLoad(request(params, { key }), RESPONSE)) instanceof NotFoundError, name);
+        assert(throws(() => postComment(filed.number, "Let me in.", key)) instanceof Error, name);
+      }
+
+      equal(listComments(filed.number, STAFF), []);
+
+      // The forged key opens nothing once the app has a secret, and the
+      // issue's own key still opens it.
+      setUp(null, {}, KEYED);
+
+      equal([isTrackingKey(filed, forged), isTrackingKey(filed, real)], [false, true]);
+      assert(throws(() => issueLoad(request(params, { key: forged }), RESPONSE)) instanceof NotFoundError, name);
+      equal(issueLoad(request(params, { key: real }), RESPONSE).view.title, SECRET);
+    }
   });
 });
