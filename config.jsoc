@@ -3,6 +3,9 @@
   description: "A help desk and issue tracker for an app. People submit support tickets and bug reports, and staff track each one with a status, labels and comments.",
   keywords: ["customer support", "customer service", "helpdesk", "feature requests", "feedback", "service desk"],
   version: "0.1.0",
+  engines: {
+    elements: ">=0.39.0-0",
+  },
 
   package: {
     peerDependencies: {
