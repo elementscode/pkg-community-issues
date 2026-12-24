@@ -4,8 +4,8 @@ import { listComments } from "./comments";
 import { IssuesHooks, configure } from "./configure";
 import { countIssues, findIssue, listEvents, setStatus } from "./issues";
 import { trackingQuery } from "./key";
-import { CommunityIssuesAction, Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
-import { ADA, STAFF, issue, request, response, setUp } from "./test-data";
+import { ClientKeyTakenError, CommunityIssuesAction, Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
+import { ADA, BEN, STAFF, issue, request, response, setUp } from "./test-data";
 
 test("JSON routes", () => {
   test("POST /issues files an issue for a name and an email and answers 201 with the number and no address", () => {
@@ -70,6 +70,47 @@ test("JSON routes", () => {
     equal(res.statusCode, 200);
     equal(again, { ...first, created: false });
     equal(countIssues({}, STAFF), { open: 1, closed: 0 });
+  });
+
+  test("POST /issues with a key another submitter used answers 409 with no number and no tracking key", () => {
+    setUp(null, {}, { trackingSecret: "a secret only the app knows" });
+
+    const lees = submit(request({}, {}, { title: "Order 1042 arrived damaged", email: "lee@example.com", key: "order-1042-damaged" }), response());
+
+    setUp(ADA, {}, { trackingSecret: "a secret only the app knows" });
+
+    const adas = submit(request({}, {}, { title: "Export drops a row", key: "export-row" }), response());
+
+    assert(lees.key !== "", "Lee's issue has a tracking key");
+
+    const others: Record<string, [string | null, Record<string, string>]> = {
+      "another address with Lee's key": [null, { title: "x", email: "mallory@example.com", key: "order-1042-damaged" }],
+      "no address with Lee's key": [null, { title: "x", key: "order-1042-damaged" }],
+      "a user with Lee's key": [BEN, { title: "x", email: "lee@example.com", key: "order-1042-damaged" }],
+      "another user with Ada's key": [BEN, { title: "x", key: "export-row" }],
+      "nobody with Ada's key": [null, { title: "x", email: "lee@example.com", key: "export-row" }],
+    };
+
+    for (const [name, [userId, body]] of Object.entries(others)) {
+      setUp(userId, {}, { trackingSecret: "a secret only the app knows" });
+
+      const err = throws(() => submit(request({}, {}, body), response()));
+
+      assert(err instanceof ClientKeyTakenError, `${name} is refused`);
+      equal([(err as ClientKeyTakenError).statusCode, err.message], [409, ""], name);
+      assert(!JSON.stringify(err).includes(lees.key), `${name} is told no tracking key`);
+    }
+
+    equal(countIssues({}, STAFF), { open: 2, closed: 0 });
+
+    // The submitter who used a key is answered with their own issue.
+    setUp(ADA, {}, { trackingSecret: "a secret only the app knows" });
+
+    equal(submit(request({}, {}, { title: "Sent again", key: "export-row" }), response()).number, adas.number);
+
+    setUp(null, {}, { trackingSecret: "a secret only the app knows" });
+
+    equal(submit(request({}, {}, { title: "Sent again", email: "Lee@Example.com", key: "order-1042-damaged" }), response()), { ...lees, created: false });
   });
 
   test("POST /issues files the issue for the current user when the app's hook names one", () => {

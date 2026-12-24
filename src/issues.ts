@@ -4,6 +4,7 @@ import { IssuesRequest, aboutOf, issuesOptions, reportOpened, reportStatusChange
 import { KeyedIssue, isTrackingKey, trackingKey } from "./key";
 import {
   CLOSE_REASONS,
+  ClientKeyTakenError,
   CloseReason,
   EventKind,
   ISSUE_SOURCES,
@@ -468,12 +469,17 @@ export interface FiledIssue {
 
 /**
  * Files the issue submitIssue is given, or finds the first issue filed
- * with the same clientKey, and returns the row.
+ * with the same clientKey, and returns the row. The first issue is returned
+ * only to the submitter who filed it: the same user, or with no user the
+ * same email address. A key another submitter used throws
+ * ClientKeyTakenError, which says nothing of the issue that has the key.
  *
  * @server
  */
 export function fileIssue(input: NewIssue): FiledIssue {
   const clientKey = typed(input.clientKey);
+  const userId = input.submitterUserId ?? null;
+  const email = userId === null ? checkedEmail(input.submitterEmail) : null;
 
   return db.tx(() => {
     if (clientKey !== null) {
@@ -488,6 +494,14 @@ export function fileIssue(input: NewIssue): FiledIssue {
       `.first();
 
       if (filed) {
+        const same = filed.submitterUserId !== null
+          ? filed.submitterUserId === userId
+          : userId === null && email !== null && filed.submitterEmail === email;
+
+        if (!same) {
+          throw new ClientKeyTakenError();
+        }
+
         return { issue: filed, created: false };
       }
     }

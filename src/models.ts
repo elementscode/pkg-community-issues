@@ -2,6 +2,8 @@
    turn a stored value into the words a page shows. Browser code imports
    this file too, so nothing here reads the database. */
 
+import { AppError } from "@elements/app";
+
 /** What a person can do in the issue tracker. The app's authorize hook is given one. */
 export enum CommunityIssuesAction {
   /** Open the list of issues, one issue, and the list of a person's own issues. */
@@ -229,6 +231,21 @@ export interface NewIssue {
   /** A key the caller chose. submitIssue returns the first issue filed with it. */
   clientKey?: string | null;
   labelIds?: string[];
+}
+
+/**
+ * Thrown when an issue is submitted with a clientKey that another
+ * submitter's issue has. Its status code is 409, and it says nothing of the
+ * issue that has the key.
+ */
+export class ClientKeyTakenError extends AppError {
+  readonly safe = true;
+  readonly statusCode = 409;
+
+  constructor() {
+    super();
+    this.name = "ClientKeyTakenError";
+  }
 }
 
 /** What submitIssue returns. */
