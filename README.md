@@ -24,9 +24,10 @@ No key must be set. The three keys are under Configuration.
 ### Setup
 
 `authorize` is the one required hook. This call needs `@elements/auth`.
-Everybody reads, submits and comments, and a person with the `staff` role
-triages. A visitor who is not signed in submits with a name and an email
-address.
+Everybody reads the public issues and submits one, a visitor with a name and
+an email address. A person comments on the issues they submitted, a visitor
+through the tracking link of theirs, and a person with the `staff` role
+comments on every issue and triages.
 
 ```ts setup/packages.ts
 import * as auth from "@elements/auth";
@@ -34,12 +35,33 @@ import * as communityIssues from "@elements/community-issues";
 import { CommunityIssuesAction } from "@elements/community-issues/models";
 
 communityIssues.configure({}, {
-  authorize: (action) => {
-    if (action === CommunityIssuesAction.Triage) {
-      auth.requireRoles(["staff"]);
-    }
+  authorize: (action, about) => {
+    switch (action) {
+      case CommunityIssuesAction.Read:
+      case CommunityIssuesAction.Create:
+        return true;
 
-    return action !== CommunityIssuesAction.SubmitForOthers;
+      case CommunityIssuesAction.Comment:
+        if (about.keyIssueId !== undefined) {
+          return true;
+        }
+
+        if (about.userId !== null && about.issue?.submitterUserId === about.userId) {
+          return true;
+        }
+
+        auth.requireRoles(["staff"]);
+
+        return true;
+
+      case CommunityIssuesAction.Triage:
+        auth.requireRoles(["staff"]);
+
+        return true;
+
+      default:
+        return false;
+    }
   },
   currentUserId: () => auth.currentUser()?.id ?? null,
   user: (userId) => {
@@ -205,25 +227,6 @@ comment is stored under the number or id that was sent. `about.source` is
 `web` for a page and `api` for a JSON route, which also sets `request`.
 `probe` is `true` when the package only asks, to decide which buttons to
 show: a hook that counts actions for a rate limit skips these calls.
-
-This hook allows a signed-in customer the issues they submitted and the
-comments they wrote, and refuses `Triage`:
-
-```ts setup/packages.ts
-communityIssues.configure({}, {
-  authorize: (action, about) => {
-    if (action === CommunityIssuesAction.Triage || about.userId === null) {
-      return false;
-    }
-
-    if (about.comment !== undefined) {
-      return about.comment.authorUserId === about.userId;
-    }
-
-    return about.issue === undefined || about.issue.submitterUserId === about.userId;
-  },
-});
-```
 
 `onOpened` sends the email that says an issue was received, with `email()`
 of `@elements/app` and the app's own `@email` template, which holds

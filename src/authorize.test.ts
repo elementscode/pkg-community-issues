@@ -1,7 +1,8 @@
 import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws, db } from "@elements/app";
 import { comment as commentRoute, status as statusRoute, submit as submitRoute } from "./api";
 import { commentOn, listComments, removeComment } from "./comments";
-import { IssuesRequest, configure } from "./configure";
+import { IssuesHooks, IssuesRequest, configure } from "./configure";
+import { trackingKey } from "./key";
 import { IssueSource, IssueStatus, CommunityIssuesAction, IssueVisibility } from "./models";
 import issueLoad from "./pages/issue";
 import issuesLoad from "./pages/issues";
@@ -601,6 +602,98 @@ test("authorize", () => {
     equal(changeStatus(own, IssueStatus.Open).status, IssueStatus.Open);
     equal(removeCommentById(made.ownComment.id).commentCount, 2);
     equal(stored(), before);
+  });
+
+  test("the hook of the README's setup lets a customer comment on their own issue, a visitor by their tracking link, and staff triage", () => {
+    let current: string | null = ADA;
+
+    /* What auth.requireRoles(["staff"]) does in the README's hook: it
+       throws unless the signed-in user is staff. Sam is. */
+    const requireStaff = () => {
+      if (current !== SAM) {
+        throw new ForbiddenError();
+      }
+    };
+
+    const hooks: IssuesHooks = {
+      authorize: (action, about) => {
+        switch (action) {
+          case CommunityIssuesAction.Read:
+          case CommunityIssuesAction.Create:
+            return true;
+
+          case CommunityIssuesAction.Comment:
+            if (about.keyIssueId !== undefined) {
+              return true;
+            }
+
+            if (about.userId !== null && about.issue?.submitterUserId === about.userId) {
+              return true;
+            }
+
+            requireStaff();
+
+            return true;
+
+          case CommunityIssuesAction.Triage:
+            requireStaff();
+
+            return true;
+
+          default:
+            return false;
+        }
+      },
+      currentUserId: () => current,
+    };
+
+    const keyed = { trackingSecret: "a secret only the app knows" };
+
+    setUp(ADA, hooks, keyed);
+
+    const made = rows();
+    const guest = issue("Order 1042", { submitterUserId: null, submitterName: "Lee Wong", submitterEmail: "lee@example.com" });
+    const before = counts();
+
+    // Ada, a customer: reads Ben's public issue and changes nothing of it.
+    equal(issueLoad(request({ number: String(made.bens.number) }), RESPONSE).view.canComment, false);
+
+    const refused: Record<string, () => unknown> = {
+      postComment: () => postComment(made.bens.number, "Me too."),
+      saveComment: () => saveComment(made.bensComment.id, "Changed."),
+      removeCommentById: () => removeCommentById(made.bensComment.id),
+      changeStatus: () => changeStatus(made.bens.number, IssueStatus.Closed),
+      saveIssue: () => saveIssue(made.bens.number, "Changed", "Changed."),
+      "changeStatus to in progress on her own": () => changeStatus(made.own.number, IssueStatus.InProgress),
+      saveIssueLabels: () => saveIssueLabels(made.own.number, [made.bug.id]),
+      saveLabelRow: () => saveLabelRow({ name: "billing" }),
+      "labels load": () => labelsLoad(request(), RESPONSE),
+    };
+
+    for (const [name, call] of Object.entries(refused)) {
+      assert(throws(call) instanceof ForbiddenError, `${name} is refused to a customer`);
+    }
+
+    equal(counts(), before);
+    equal(postComment(made.own.number, "One more thing.").commentCount, 2);
+    equal(saveIssue(made.own.number, "Export drops a row", "Edited.").title, "Export drops a row");
+    equal(changeStatus(made.own.number, IssueStatus.Closed).status, IssueStatus.Closed);
+
+    // A visitor: submits, reads, comments only with the key of their issue,
+    // and files nothing through the JSON route.
+    current = null;
+
+    equal(createIssue({ title: "From a visitor", body: "", name: "Lee Wong", email: "lee@example.com" }).created, true);
+    assert(throws(() => postComment(made.bens.number, "Hello.")) instanceof ForbiddenError);
+    assert(throws(() => postComment(guest.number, "Hello.", "not-the-key")) instanceof ForbiddenError);
+    assert(throws(() => submitRoute(request({}, {}, { title: "x", email: "lee@example.com" }), response())) instanceof ForbiddenError);
+    equal(postComment(guest.number, "It is order 1042.", trackingKey(guest)).commentCount, 1);
+
+    // Sam, staff: comments on and triages any issue.
+    current = SAM;
+
+    equal(postComment(made.bens.number, "On it.").canTriage, true);
+    equal(changeStatus(made.bens.number, IssueStatus.InProgress).status, IssueStatus.InProgress);
   });
 
   test("with a hook that looks at the action alone, a customer changes no comment of another customer", () => {
