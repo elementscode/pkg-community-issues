@@ -1,6 +1,6 @@
 # @elements/community-issues
 
-An issue tracker for an app: bug reports, requests and customer support. A
+A help desk and issue tracker for an app: support tickets, bug reports and requests. A
 person, another system or an agent submits an issue. The issue's page shows
 the issue's status as four steps, and a timeline of every comment and every
 change with who made it and when. The package has five pages, three JSON

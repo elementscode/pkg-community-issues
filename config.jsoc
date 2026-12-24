@@ -1,6 +1,6 @@
 {
   name: "@elements/community-issues",
-  description: "An issue tracker for bug reports and customer support: issues with a status, labels, an assignee and comments, private issues, a JSON API and two emails.",
+  description: "A help desk and issue tracker for support tickets and bug reports: issues with a status, labels, an assignee and comments, private issues, a JSON API and two notifications.",
   version: "0.1.0",
 
   package: {
