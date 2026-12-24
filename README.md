@@ -182,9 +182,9 @@ communityIssues.configure({}, {
 });
 ```
 
-The services scaffold shows this package in a full app:
-`apps/services/setup/packages.ts` and
-`apps/services/app/pages/support/issues/template.ehtml`.
+`elements scaffold show services` describes the services scaffold, which uses
+this package in `setup/packages.ts` and
+`app/pages/support/issues/template.ehtml`.
 
 ## Exports
 
@@ -322,12 +322,11 @@ a signed-in submitter, whose address the app reads from its own users with
 `<IssueStatusChangedBody>`, `IssueStatusChangedData` and
 `issueStatusChangedData(issue, from, url)`.
 
-In development the `config.jsoc` of a new app sets `email.live` to `false`,
-so Elements sends no email and writes each email, with its link, to the
-app's log, which `elements logs` prints. `email()` sends when it is called,
-before the issue is committed. The services scaffold schedules a job in the
-hook, and the job sends after the commit:
-`apps/services/app/jobs/send-support-email.ts`.
+In development the `config.jsoc` of a new app sets `email.live` to `false`, so
+Elements sends no email and writes each email, with its link, to the app's
+log, which `elements logs` prints. `email()` sends when it is called, before
+the issue is committed. The services scaffold schedules a job in the hook, and
+the job sends after the commit: `app/jobs/send-support-email.ts`.
 
 A real app sends it with `@elements/email`, which adds a layout, a record of
 each message and a suppression list.
