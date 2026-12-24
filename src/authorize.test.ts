@@ -202,7 +202,9 @@ test("authorize", () => {
       }
     }
 
-    equal(asked.length, called);
+    // A function that was given a number or an id asks again with no row,
+    // to answer as it does for a number no issue has.
+    assert(asked.length >= called, "every function asked the hook");
     equal(counts(), before);
   });
 
@@ -578,11 +580,49 @@ test("authorize", () => {
       restoreIssueByNumber: () => restoreIssueByNumber(bens),
     };
 
+    // The hook keeps Ben's issue from Ada, so each function answers her as
+    // it does for a number no issue has and an id no comment has: not found
+    // where the hook allows her the action with no row, and refused where
+    // it refuses her the action whatever the row.
+    const missing: Record<string, () => unknown> = {
+      "issue load": () => issueLoad(request({ number: "999999" }), RESPONSE),
+      "GET /issues/:number": () => statusRoute(request({ number: "999999" }), response()),
+      "POST /issues/:number/comments": () => commentRoute(request({ number: "999999" }, {}, { body: "From the API." }), response()),
+      postComment: () => postComment(999999, "Me too."),
+      saveComment: () => saveComment(NO_ID, "Changed by Ada."),
+      removeCommentById: () => removeCommentById(NO_ID),
+      restoreCommentById: () => restoreCommentById(NO_ID),
+      "changeStatus closes": () => changeStatus(999999, IssueStatus.Closed),
+      "changeStatus to in progress": () => changeStatus(999999, IssueStatus.InProgress),
+      saveIssue: () => saveIssue(999999, "Mine now", "Changed by Ada."),
+      saveIssueLabels: () => saveIssueLabels(999999, [made.bug.id]),
+      assignIssue: () => assignIssue(999999, ADA),
+      changeVisibility: () => changeVisibility(999999, IssueVisibility.Private),
+      removeIssueByNumber: () => removeIssueByNumber(999999, "Spam"),
+      restoreIssueByNumber: () => restoreIssueByNumber(999999),
+    };
+
+    const notFound = [
+      "issue load",
+      "GET /issues/:number",
+      "POST /issues/:number/comments",
+      "postComment",
+      "saveComment",
+      "removeCommentById",
+    ];
+
     for (const [name, call] of Object.entries(anothers)) {
       const err = throws(call);
+      const none = throws(missing[name]);
 
-      assert(err instanceof ForbiddenError, `${name} is refused`);
-      equal(err.message, new ForbiddenError().message, `${name} is refused with the error and no words of its own`);
+      if (notFound.includes(name)) {
+        assert(err instanceof NotFoundError, `${name} is not found, got ${err}`);
+      } else {
+        assert(err instanceof ForbiddenError, `${name} is refused`);
+        equal(err.message, new ForbiddenError().message, `${name} is refused with the error and no words of its own`);
+      }
+
+      equal([err.constructor, err.message], [none.constructor, none.message], `${name} answers as for a missing row`);
       equal(stored(), before, `${name} changed nothing of Ben's issue`);
     }
 

@@ -1,6 +1,6 @@
 import { Request, Response } from "@elements/app";
-import { authorize, viewerOf } from "../../configure";
-import { aboutIssue, issueIdForKey } from "../../issues";
+import { viewerOf } from "../../configure";
+import { aboutIssue, authorizeIssue } from "../../issues";
 import { listLabels } from "../../labels";
 import { Assignee, CommunityIssuesAction } from "../../models";
 import { IssueView, LabelView, assigneesFor, issueView } from "../../view";
@@ -60,9 +60,10 @@ export interface IssueData {
  * @server
  */
 export default function load(req: Request, res: Response): IssueData {
-  const read = authorize(CommunityIssuesAction.Read, aboutIssue(req.params?.number));
-  const keyIssueId = issueIdForKey(req.params?.number, req.query?.key);
-  const about = keyIssueId === undefined ? read : { ...read, keyIssueId };
+  // A person who may not read the issue is answered as for a number no
+  // issue has. The hook is told when the address has the issue's key.
+  const about = authorizeIssue([CommunityIssuesAction.Read], aboutIssue(req.params?.number, req.query?.key));
+  const keyIssueId = about.keyIssueId;
   const viewer = viewerOf(about);
   const view = issueView(req.params?.number, about);
 

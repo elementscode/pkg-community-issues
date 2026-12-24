@@ -2,7 +2,7 @@ import { Request, Response } from "@elements/app";
 import { typed } from "./checks";
 import { commentOn } from "./comments";
 import { IssuesRequest, authorize, trackingUrlOf, viewerOf } from "./configure";
-import { aboutIssue, fileIssue, issueIdForKey, issueStatus, submitted } from "./issues";
+import { aboutIssue, authorizeIssue, fileIssue, issueStatus, submitted } from "./issues";
 import { ISSUE_SOURCES, IssueSource, IssueStatusReport, IssueVisibility, CommunityIssuesAction, SubmittedIssue } from "./models";
 
 /* The handlers of the JSON routes. Another system or an agent calls them.
@@ -125,20 +125,9 @@ export function submit(req: Request, res: Response): SubmitReceipt {
 
 /* What the hook is told of a request for the issue in the route: the
    stored issue, the request and, when `key` is that issue's tracking key,
-   the issue's id. With a key, Read is authorized before the key is checked,
-   as the issue page does. A key that is not the issue's changes nothing. */
+   the issue's id. A key that is not the issue's changes nothing. */
 function keyed(req: Request, key: unknown): Partial<IssuesRequest> {
-  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
-
-  if (typeof key !== "string" || key === "") {
-    return stored;
-  }
-
-  authorize(CommunityIssuesAction.Read, stored);
-
-  const keyIssueId = issueIdForKey(req.params?.number, key);
-
-  return keyIssueId === undefined ? stored : { ...stored, keyIssueId };
+  return { ...aboutIssue(req.params?.number, key), source: IssueSource.Api, request: req };
 }
 
 /**
@@ -150,11 +139,11 @@ function keyed(req: Request, key: unknown): Partial<IssuesRequest> {
  * @server
  */
 export function status(req: Request, res: Response): IssueStatusReport {
-  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
-  const read = authorize(CommunityIssuesAction.Read, stored);
-  const keyIssueId = issueIdForKey(req.params?.number, req.query?.key);
+  // A caller who may not read the issue is answered as for a number no
+  // issue has.
+  const read = authorizeIssue([CommunityIssuesAction.Read], keyed(req, req.query?.key));
 
-  return issueStatus(req.params?.number, viewerOf(keyIssueId === undefined ? read : { ...read, keyIssueId }));
+  return issueStatus(req.params?.number, viewerOf(read));
 }
 
 /**
@@ -168,8 +157,15 @@ export function status(req: Request, res: Response): IssueStatusReport {
 export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
   const body = objectBody<CommentBody>(req);
-  const stored = keyed(req, body.key);
-  const about = authorize(CommunityIssuesAction.Comment, stored);
+  const hasKey = typeof body.key === "string" && body.key !== "";
+
+  // With a key, Read is asked first, as the issue page asks it. A caller
+  // who may not read the issue is answered as for a number no issue has,
+  // before the comment's text is checked.
+  const about = authorizeIssue(
+    hasKey ? [CommunityIssuesAction.Read, CommunityIssuesAction.Comment] : [CommunityIssuesAction.Comment],
+    keyed(req, body.key),
+  );
 
   const added = commentOn(req.params?.number, String(body.body ?? ""), viewerOf(about), {
     source: sourceOf(body.source),

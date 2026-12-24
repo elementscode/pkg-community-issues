@@ -1,4 +1,4 @@
-import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
+import { ForbiddenError, NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import {
   SEARCH_MAX,
   checkedClientKey,
@@ -12,12 +12,22 @@ import {
   isId,
   typed,
 } from "./checks";
-import { IssuesRequest, aboutOf, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
+import {
+  IssuesRequest,
+  aboutOf,
+  allowed,
+  authorize,
+  currentUser,
+  issuesOptions,
+  reportOpened,
+  reportStatusChanged,
+} from "./configure";
 import { KeyedIssue, isTrackingKey, trackingKey } from "./key";
 import {
   CLOSE_REASONS,
   ClientKeyTakenError,
   CloseReason,
+  CommunityIssuesAction,
   EventKind,
   ISSUE_SOURCES,
   ISSUE_STATUSES,
@@ -139,7 +149,7 @@ export function issueIdForKey(number: unknown, key: unknown): string | undefined
  *
  * @server
  */
-export function aboutIssue(number: unknown): Partial<IssuesRequest> {
+export function aboutIssue(number: unknown, key?: unknown): Partial<IssuesRequest> {
   let checked: number;
 
   try {
@@ -162,7 +172,124 @@ export function aboutIssue(number: unknown): Partial<IssuesRequest> {
     where i.number = ${checked}
   `.first();
 
-  return stored ? aboutOf(stored) : {};
+  if (!stored) {
+    return {};
+  }
+
+  const keyIssueId = issueIdForKey(checked, key);
+
+  return keyIssueId === undefined ? aboutOf(stored) : { ...aboutOf(stored), keyIssueId };
+}
+
+/* What the hook is told when it is asked about no issue: the request and
+   its source, and nothing of a row. */
+function aboutNoRow(stored: Partial<IssuesRequest>): Partial<IssuesRequest> {
+  const { issueNumber, issue, comment, keyIssueId, ...rest } = stored;
+
+  return rest;
+}
+
+/* Whether the issue the hook was told of is one the person can read. The
+   hook is asked about Triage only for an issue the person cannot read as
+   somebody who is not staff, because staff read every issue. */
+function isReadable(about: IssuesRequest): boolean {
+  const viewer: Viewer = { userId: about.userId, staff: false };
+
+  if (about.keyIssueId !== undefined) {
+    viewer.keyIssueId = about.keyIssueId;
+  }
+
+  const readable = !db.query`
+    select 1
+    from communityIssues.issues i
+    where
+      i.number = ${about.issueNumber}
+      and ${readableBy(viewer)}
+  `.empty();
+
+  return readable || allowed(CommunityIssuesAction.Triage, about);
+}
+
+/* Asks the hook about each action on a stored issue, in order, and returns
+   what it was told last. It returns undefined, and asks no more, when the
+   person may not read the issue: the hook refuses them Read of it, or the
+   issue is private or removed and they are neither its submitter, the
+   holder of its tracking key nor staff. A refusal to a person who can read
+   the issue is thrown. */
+function authorizeReadable(
+  actions: CommunityIssuesAction[],
+  stored: Partial<IssuesRequest>,
+): IssuesRequest | undefined {
+  let about: IssuesRequest | undefined;
+
+  for (const action of actions) {
+    try {
+      const told = authorize(action, stored);
+
+      if (about === undefined && !isReadable(told)) {
+        return undefined;
+      }
+
+      about = told;
+    } catch (err) {
+      if (!(err instanceof ForbiddenError) || about !== undefined) {
+        throw err;
+      }
+
+      if (action === CommunityIssuesAction.Read) {
+        return undefined;
+      }
+
+      // The function asks no Read. The refusal is thrown to a person the
+      // hook would let read the issue, who can read it.
+      const asker: IssuesRequest = { source: IssueSource.Web, probe: false, ...stored, userId: currentUser() };
+
+      if (allowed(CommunityIssuesAction.Read, stored) && isReadable(asker)) {
+        throw err;
+      }
+
+      return undefined;
+    }
+  }
+
+  return about;
+}
+
+/**
+ * Authorizes the actions of a function that was given the number of an
+ * issue or the id of a comment, and returns what the hook was told of the
+ * last one. `stored` is what aboutIssue or aboutComment read.
+ *
+ * A person who may not read the issue is answered exactly as for a number
+ * no issue has: the hook is asked about each of `whenMissing` with no row,
+ * so a person it refuses the action gets its ForbiddenError for every
+ * number, and anyone else gets a NotFoundError with the text `missing`. A
+ * person who can read the issue and is refused an action gets the
+ * ForbiddenError.
+ *
+ * @server
+ */
+export function authorizeIssue(
+  actions: CommunityIssuesAction[],
+  stored: Partial<IssuesRequest>,
+  missing: string = NOT_FOUND,
+  whenMissing: CommunityIssuesAction[] = actions,
+): IssuesRequest {
+  if (stored.issue !== undefined) {
+    const about = authorizeReadable(actions, stored);
+
+    if (about !== undefined) {
+      return about;
+    }
+  }
+
+  const noRow = aboutNoRow(stored);
+
+  for (const action of whenMissing) {
+    authorize(action, noRow);
+  }
+
+  throw new NotFoundError(missing);
 }
 
 /* The number of an issue's comments that are not removed. */

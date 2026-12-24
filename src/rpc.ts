@@ -4,9 +4,9 @@ import { IssuesRequest, authorize, viewerOf } from "./configure";
 import {
   aboutIssue,
   assign,
+  authorizeIssue,
   editIssue,
   findIssue,
-  issueIdForKey,
   removeIssue,
   restoreIssue,
   setLabels,
@@ -33,6 +33,10 @@ import { IssueView, issueView } from "./view";
    authorize hook first with the action it performs, then acts as the
    current user. The functions that change one issue return the issue page's
    view again, so the page shows what was stored. */
+
+/* What an id no comment has answers. A comment of an issue the person may
+   not read answers with the same text. */
+const NO_COMMENT = "No comment has that id.";
 
 /** What the new issue form sends. */
 export interface IssueForm {
@@ -74,16 +78,41 @@ function ownOrTriage(number: number | string, userId: string | null, reopening: 
    aboutComment by the comment's id, so the hook is told what the rows hold
    and nothing the browser sent. Each function that uses it answers with
    the issue page's view, so Read is asked first: a person the hook lets
-   change an issue and not read it is refused before anything is written. */
+   change an issue and not read it is refused before anything is written.
+   A person who may not read the issue is answered as for a number no issue
+   has, or with `missing` as for an id no comment has. */
 function allow(
   action: CommunityIssuesAction,
-  stored: Partial<IssuesRequest> = {},
-  readAsked: boolean = false,
+  stored: Partial<IssuesRequest>,
+  missing?: string,
 ): { about: IssuesRequest; viewer: Viewer } {
-  if (!readAsked) {
-    authorize(CommunityIssuesAction.Read, stored);
-  }
+  const about = authorizeIssue([CommunityIssuesAction.Read, action], stored, missing);
 
+  return { about, viewer: viewerOf(about) };
+}
+
+/* Authorizes Read for a change that the submitter of an issue may make
+   with Comment and staff with Triage, and returns the stored issue and the
+   current user, so the caller picks which of the two it is. For a number
+   no issue has, and an issue the person may not read, the change is
+   nobody's own, so the hook is asked about Triage with no row. */
+function readToChange(number: number): { stored: Partial<IssuesRequest>; userId: string | null } {
+  const stored = aboutIssue(number);
+
+  const first = authorizeIssue([CommunityIssuesAction.Read], stored, undefined, [
+    CommunityIssuesAction.Read,
+    CommunityIssuesAction.Triage,
+  ]);
+
+  return { stored, userId: first.userId };
+}
+
+/* Authorizes the action of a change to an issue readToChange let the
+   person read, and returns what the hook was told and the viewer. */
+function allowChange(
+  action: CommunityIssuesAction,
+  stored: Partial<IssuesRequest>,
+): { about: IssuesRequest; viewer: Viewer } {
   const about = authorize(action, stored);
 
   return { about, viewer: viewerOf(about) };
@@ -109,25 +138,6 @@ export function createIssue(form: IssueForm): SubmittedIssue {
   });
 }
 
-/* What the hook is told of a comment on an issue: the stored issue and,
-   when `key` is that issue's tracking key, the issue's id. Read is
-   authorized first: postComment answers with the issue page's view, and a
-   key is checked only for a caller who may read. A key that is not the
-   issue's changes nothing. */
-function commentAbout(number: number, key: string): Partial<IssuesRequest> {
-  const stored = aboutIssue(number);
-
-  authorize(CommunityIssuesAction.Read, stored);
-
-  if (key === "") {
-    return stored;
-  }
-
-  const keyIssueId = issueIdForKey(number, key);
-
-  return keyIssueId === undefined ? stored : { ...stored, keyIssueId };
-}
-
 /**
  * Adds the current user's comment to an issue. With the issue's tracking
  * key and nobody signed in, the comment is the submitter's: its author is
@@ -136,7 +146,13 @@ function commentAbout(number: number, key: string): Partial<IssuesRequest> {
  * @rpc
  */
 export function postComment(number: number, body: string, key: string = ""): IssueView {
-  const about = authorize(CommunityIssuesAction.Comment, commentAbout(number, key));
+  // The hook is told the stored issue and, when `key` is that issue's
+  // tracking key, the issue's id. Read is asked first: the answer is the
+  // issue page's view. A key that is not the issue's changes nothing.
+  const about = authorizeIssue(
+    [CommunityIssuesAction.Read, CommunityIssuesAction.Comment],
+    aboutIssue(number, key),
+  );
 
   commentOn(number, body, viewerOf(about));
 
@@ -150,7 +166,7 @@ export function postComment(number: number, body: string, key: string = ""): Iss
  * @rpc
  */
 export function saveComment(commentId: string, body: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Comment, aboutComment(commentId));
+  const { about, viewer } = allow(CommunityIssuesAction.Comment, aboutComment(commentId), NO_COMMENT);
   const edited = editComment(commentId, body, viewer);
 
   return issueView(issueOfComment(edited.id, viewer).issue.number, about);
@@ -164,7 +180,7 @@ export function saveComment(commentId: string, body: string): IssueView {
  */
 export function removeCommentById(commentId: string, reason: string = ""): IssueView {
   const stored = aboutComment(commentId);
-  const { about, viewer } = allow(CommunityIssuesAction.Comment, stored);
+  const { about, viewer } = allow(CommunityIssuesAction.Comment, stored, NO_COMMENT);
   const { comment, issue } = issueOfComment(commentId, viewer);
 
   if (viewer.userId === null || viewer.userId !== comment.authorUserId) {
@@ -182,7 +198,7 @@ export function removeCommentById(commentId: string, reason: string = ""): Issue
  * @rpc
  */
 export function restoreCommentById(commentId: string): IssueView {
-  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutComment(commentId));
+  const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutComment(commentId), NO_COMMENT);
   const restored = restoreComment(commentId, viewer);
 
   return issueView(issueOfComment(restored.id, viewer).issue.number, about);
@@ -195,11 +211,10 @@ export function restoreCommentById(commentId: string): IssueView {
  * @rpc
  */
 export function changeStatus(number: number, status: IssueStatus, closeReason: CloseReason | null = null): IssueView {
-  const stored = aboutIssue(number);
-  const first = authorize(CommunityIssuesAction.Read, stored);
+  const { stored, userId } = readToChange(number);
   const simple = status === IssueStatus.Closed || status === IssueStatus.Open;
-  const action = simple ? ownOrTriage(number, first.userId, status === IssueStatus.Open) : CommunityIssuesAction.Triage;
-  const { about, viewer } = allow(action, stored, true);
+  const action = simple ? ownOrTriage(number, userId, status === IssueStatus.Open) : CommunityIssuesAction.Triage;
+  const { about, viewer } = allowChange(action, stored);
 
   setStatus(number, status, viewer, closeReason);
 
@@ -252,9 +267,8 @@ export function changeVisibility(number: number, visibility: IssueVisibility): I
  * @rpc
  */
 export function saveIssue(number: number, title: string, body: string): IssueView {
-  const stored = aboutIssue(number);
-  const first = authorize(CommunityIssuesAction.Read, stored);
-  const { about, viewer } = allow(ownOrTriage(number, first.userId), stored, true);
+  const { stored, userId } = readToChange(number);
+  const { about, viewer } = allowChange(ownOrTriage(number, userId), stored);
 
   editIssue(number, { title, body }, viewer);
 
