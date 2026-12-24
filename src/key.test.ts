@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { createHmac } from "#crypto";
 import { commentOn, listComments } from "./comments";
 import {
@@ -148,8 +148,8 @@ test("tracking keys", () => {
     for (const [name, call] of Object.entries(calls)) {
       const err = throws(call);
 
-      assert(err instanceof ForbiddenError, `${name} is refused`);
-      equal(err.message, new ForbiddenError().message, name);
+      assert(err instanceof AuthError, `${name} is refused as a caller who is not signed in`);
+      equal(err.message, new AuthError().message, name);
     }
 
     const kept = findIssue(number, STAFF);

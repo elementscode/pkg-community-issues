@@ -253,8 +253,8 @@ function askedForNobody(action: CommunityIssuesAction, about: IssuesRequest): bo
  * Throws unless the app's `authorize` hook allows the action. The hook's
  * answer is waited for, so a hook that reads the database refuses before
  * anything is read or written. With nobody signed in, an action that is not
- * public is refused and the hook is not asked. It returns what the hook was
- * told, with the current user in it.
+ * public is refused with AuthError and the hook is not asked. It returns
+ * what the hook was told, with the current user in it.
  *
  * @server
  * @redirect to=authorizeAsync
@@ -281,8 +281,11 @@ export async function authorizeAsync(
     userId: about.userId === undefined ? await currentUserAsync() : about.userId,
   };
 
+  // Nobody is signed in and the action needs a person: the error is the
+  // one a missing sign-in gives everywhere, so an app sends the visitor to
+  // sign in. ForbiddenError is for a signed-in person who may not.
   if (told.userId === null && !askedForNobody(action, told)) {
-    throw new ForbiddenError();
+    throw new AuthError();
   }
 
   // Only true allows. A hook that returns nothing, false or any other value

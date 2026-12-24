@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError, test, assert, equal, throws } from "@elements/app";
+import { AuthError, ForbiddenError, NotFoundError, ValidationError, test, assert, equal, throws } from "@elements/app";
 import { comment, status, submit } from "./api";
 import { commentOn, listComments } from "./comments";
 import { IssuesHooks, configure } from "./configure";
@@ -218,8 +218,8 @@ test("JSON routes", () => {
     for (const wrong of [undefined, "", `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`]) {
       const err = throws(() => comment(request(params, {}, { body: "Open it.", email: "lee@example.com", key: wrong }), response()));
 
-      assert(err instanceof ForbiddenError, `the key ${wrong} is refused`);
-      equal(err.message, new ForbiddenError().message);
+      assert(err instanceof AuthError, `the key ${wrong} is refused as a caller who is not signed in`);
+      equal(err.message, new AuthError().message);
     }
 
     equal(listComments(filed.number, STAFF).length, 1);
@@ -283,8 +283,10 @@ test("JSON routes", () => {
 
       const err = throws(() => comment(request(params, {}, sent), response()));
 
-      assert(err instanceof ForbiddenError, `${name} refuses`);
-      equal(err.message, new ForbiddenError().message, `${name} refuses with the error and no words of its own`);
+      // Nobody is signed in: the error of a missing sign-in, 401, whatever
+      // the hook would answer.
+      assert(err instanceof AuthError, `${name} refuses`);
+      equal([err.message, (err as AuthError).statusCode], [new AuthError().message, 401], `${name} refuses with the error and no words of its own`);
       equal([findIssue(filed.number, STAFF), listComments(filed.number, STAFF), listEvents(filed.number, STAFF)], before, name);
     }
 

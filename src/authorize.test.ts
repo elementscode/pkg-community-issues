@@ -258,7 +258,7 @@ test("authorize", () => {
 
     equal(issuesLoad(request(), RESPONSE).canCreate, false);
     equal([data.view.canComment, data.view.canTriage, data.view.canEdit, data.view.canClose], [false, false, false, false]);
-    assert(throws(() => postComment(made.own.number, "Hello.")) instanceof ForbiddenError);
+    assert(throws(() => postComment(made.own.number, "Hello.")) instanceof AuthError);
   });
 
   test("an AuthError the hook throws passes through a page's load, and is a no where the package only asks", () => {
@@ -608,8 +608,13 @@ test("authorize", () => {
     let current: string | null = ADA;
 
     /* What auth.requireRoles(["staff"]) does in the README's hook: it
-       throws unless the signed-in user is staff. Sam is. */
+       throws AuthError with nobody signed in, and ForbiddenError unless the
+       signed-in user is staff. Sam is. */
     const requireStaff = () => {
+      if (current === null) {
+        throw new AuthError();
+      }
+
       if (current !== SAM) {
         throw new ForbiddenError();
       }
@@ -649,6 +654,43 @@ test("authorize", () => {
 
     const keyed = { trackingSecret: "a secret only the app knows" };
 
+    // The example's function on its own, asked what the package would not
+    // ask it. A visitor's issue has no submitter id and nobody has a user
+    // id, and the example does not take the two for the same person.
+    const example = hooks.authorize!;
+
+    const guestsIssue = { number: 1, submitterUserId: null, source: IssueSource.Web, visibility: IssueVisibility.Public };
+    const adasIssue = { ...guestsIssue, submitterUserId: ADA };
+    const told = (userId: string | null, about: Partial<IssuesRequest> = {}): IssuesRequest => {
+      return { source: IssueSource.Web, probe: false, userId, ...about };
+    };
+
+    current = null;
+
+    for (const action of [CommunityIssuesAction.Comment, CommunityIssuesAction.Triage]) {
+      assert(throws(() => example(action, told(null, { issue: guestsIssue }))) instanceof AuthError, "the example refuses nobody");
+      assert(throws(() => example(action, told(null))) instanceof AuthError, "the example refuses nobody with no issue");
+    }
+
+    equal(example(CommunityIssuesAction.SubmitForOthers, told(null)), false);
+    equal(example(CommunityIssuesAction.Comment, told(null, { issue: guestsIssue, keyIssueId: NO_ID })), true);
+
+    current = BEN;
+
+    assert(throws(() => example(CommunityIssuesAction.Comment, told(BEN, { issue: adasIssue }))) instanceof ForbiddenError);
+    assert(throws(() => example(CommunityIssuesAction.Comment, told(BEN, { issue: guestsIssue }))) instanceof ForbiddenError);
+    assert(throws(() => example(CommunityIssuesAction.Triage, told(BEN, { issue: adasIssue }))) instanceof ForbiddenError);
+    equal(example(CommunityIssuesAction.SubmitForOthers, told(BEN)), false);
+
+    current = SAM;
+
+    equal([CommunityIssuesAction.Comment, CommunityIssuesAction.Triage].map((action) => example(action, told(SAM, { issue: adasIssue }))), [true, true]);
+    equal(example(CommunityIssuesAction.SubmitForOthers, told(SAM)), false);
+
+    current = ADA;
+
+    equal(example(CommunityIssuesAction.Comment, told(ADA, { issue: adasIssue })), true);
+
     setUp(ADA, hooks, keyed);
 
     const made = rows();
@@ -684,8 +726,9 @@ test("authorize", () => {
     current = null;
 
     equal(createIssue({ title: "From a visitor", body: "", name: "Lee Wong", email: "lee@example.com" }).created, true);
-    assert(throws(() => postComment(made.bens.number, "Hello.")) instanceof ForbiddenError);
-    assert(throws(() => postComment(guest.number, "Hello.", "not-the-key")) instanceof ForbiddenError);
+    assert(throws(() => postComment(made.bens.number, "Hello.")) instanceof AuthError);
+    assert(throws(() => postComment(guest.number, "Hello.", "not-the-key")) instanceof AuthError);
+    assert(throws(() => saveIssueLabels(made.bens.number, [])) instanceof AuthError);
     assert(throws(() => submitRoute(request({}, {}, { title: "x", email: "lee@example.com" }), response())) instanceof ForbiddenError);
     equal(postComment(guest.number, "It is order 1042.", trackingKey(guest)).commentCount, 1);
 
@@ -808,8 +851,10 @@ test("authorize", () => {
     for (const [name, call] of Object.entries(refused)) {
       const err = throws(call);
 
-      assert(err instanceof ForbiddenError, `${name} is refused`);
-      equal(err.message, new ForbiddenError().message, `${name} is refused with the error and no words of its own`);
+      // The error of a missing sign-in, 401, so an app sends the visitor
+      // to sign in. 403 is for a signed-in person who may not.
+      assert(err instanceof AuthError, `${name} is refused`);
+      equal([err.message, (err as AuthError).statusCode], [new AuthError().message, 401], `${name} is refused with the error and no words of its own`);
       equal(counts(), before, `${name} wrote nothing`);
     }
 

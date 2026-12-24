@@ -1,4 +1,4 @@
-import { NotFoundError, test, assert, equal, throws } from "@elements/app";
+import { AuthError, NotFoundError, test, assert, equal, throws } from "@elements/app";
 import { comment as commentRoute, status as statusRoute } from "./api";
 import { commentOn, editComment, listComments, removeComment, restoreComment } from "./comments";
 import {
@@ -236,7 +236,7 @@ test("private issues", () => {
       return commentRoute(request(params, {}, { body: "Let me in.", email: "x@example.com" }), response());
     });
 
-    assert(refused.message === "" && !(refused instanceof NotFoundError), "a caller with no user is refused, with no word of the issue");
+    assert(refused instanceof AuthError && !leaks(refused.message), "a caller with no user is told to sign in, with no word of the issue");
     equal(listComments(filed.number, STAFF).length, 1);
 
     setUp(ADA);

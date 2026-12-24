@@ -373,8 +373,8 @@ stored under the `email` of the body.
 `email` or `agent`. `key` in the body is the `clientKey` of `submitIssue`,
 and `key` in the answer is the issue's tracking key. A `key` sent again
 answers with the first issue only for the submitter who filed it, the same
-user or the same `email`. A failed request is answered 403 when `authorize`
-refuses, 404 for an issue the caller cannot read, 409 for a `key` another
+user or the same `email`. A failed request is answered 401 for a caller with no user
+on a route that needs one, 403 when `authorize` refuses, 404 for an issue the caller cannot read, 409 for a `key` another
 submitter's issue has and 422 for a body that is not valid.
 
 ## Permissions
@@ -389,7 +389,7 @@ submitter's issue has and 422 for a body that is not valid.
 
 With nobody signed in, the package asks the hook for `Read`, `Create` and
 `SubmitForOthers`, and for `Comment` when the request has the issue's
-tracking key. It refuses every other action with `ForbiddenError` and does
+tracking key. It refuses every other action with `AuthError` and does
 not ask the hook, so a visitor never triages, edits or removes.
 
 A removed comment keeps its row, and its page shows "This comment was
