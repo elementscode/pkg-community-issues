@@ -268,12 +268,25 @@ with no query. A link that is `null` is not drawn. Only staff are shown the
 |---|---|---|---|
 | `pageSize` | `number` | `25` | How many issues a list page shows. |
 | `defaultVisibility` | `IssueVisibility` | `IssueVisibility.Public` | The visibility of an issue whose submitter did not choose one. A private issue is read by its submitter and by staff. For anyone else it is not found. |
-| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. Set it to `env("ISSUES_SECRET", "development-secret")` and give production a long random string. Empty means no keys. |
+| `trackingSecret` | `string` | `""` | The secret that signs tracking keys. Empty means no keys. |
 
 The app's section is `communityIssues` in `config.jsoc`, passed as
 `config.communityIssues as IssuesOptions`. The cast is required because
 `config.jsoc` types `defaultVisibility` as a string. A private support desk
 is the same pages with `defaultVisibility: "private"`.
+
+```jsoc config.jsoc
+communityIssues: {
+  trackingSecret: env!("ISSUES_SECRET"),
+},
+```
+
+```text config/env/development.env
+ISSUES_SECRET=development-only-issue-tracking-secret
+```
+
+A deploy must set `ISSUES_SECRET`, to a long random value, or the build
+fails.
 
 With `trackingSecret` set, an issue whose submitter has no account has a
 tracking key. A visitor who opens the issue's page with `?key=<key>` reads
