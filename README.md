@@ -71,14 +71,12 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/issues/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { IssuesData } from "@elements/community-issues/pages/issues";
 import { Issues } from "@elements/community-issues/pages/issues/template";
 
 <html lang="en" (data: IssuesData)>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <Issues
       {data}
@@ -94,7 +92,11 @@ import { Issues } from "@elements/community-issues/pages/issues/template";
 </html>
 ```
 
-Each other page is the same two files with its own folder, tag, data type
+```css app/pages/issues/style.css
+@import "#app/shared/styles/page.css";
+```
+
+Each other page is the same three files with its own folder, tag, data type
 and `links`, all listed under Pages. `null` is passed for a page the app
 does not have. The two optional pages are
 `app.route("/issues/mine", myIssues)` and
