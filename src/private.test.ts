@@ -232,19 +232,21 @@ test("private issues", () => {
 
     assert(throws(() => statusRoute(request(params), response())) instanceof NotFoundError);
 
-    assert(throws(() => {
+    const refused = throws(() => {
       return commentRoute(request(params, {}, { body: "Let me in.", email: "x@example.com" }), response());
-    }) instanceof NotFoundError);
+    });
 
+    assert(refused.message === "" && !(refused instanceof NotFoundError), "a caller with no user is refused, with no word of the issue");
     equal(listComments(filed.number, STAFF).length, 1);
 
     setUp(ADA);
 
     equal(statusRoute(request(params), response()).title, SECRET);
 
-    // A key the app treats as staff: the hook allows Triage with no user.
+    // A hook that allows Triage with no user makes nobody staff: the
+    // package refuses Triage for nobody before it asks.
     allowOnly([CommunityIssuesAction.Read, CommunityIssuesAction.Comment, CommunityIssuesAction.Triage], null);
 
-    equal(statusRoute(request(params), response()).title, SECRET);
+    assert(throws(() => statusRoute(request(params), response())) instanceof NotFoundError);
   });
 });

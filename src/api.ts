@@ -37,8 +37,6 @@ export interface SubmitBody {
 export interface CommentBody {
   /** Markdown. */
   body: string;
-  name?: string;
-  email?: string;
 
   /** "api", "email" or "agent". Left out, "api". */
   source?: IssueSource;
@@ -137,9 +135,9 @@ export function status(req: Request, res: Response): IssueStatusReport {
 }
 
 /**
- * `POST /issues/:number/comments`: adds a comment. It answers 201. With no
- * signed-in user the hook is also asked for SubmitForOthers, and the
- * comment is added only when it allows that.
+ * `POST /issues/:number/comments`: adds the current user's comment. It
+ * answers 201. The author is the user the app's currentUserId hook names
+ * for the request, never a name or an address in the body.
  *
  * @server
  */
@@ -147,20 +145,9 @@ export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
   const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
   const about = authorize(CommunityIssuesAction.Comment, stored);
-
-  // With no user, the comment's author is the email address in the body,
-  // which nothing here can check, and an author with the submitter's
-  // address opens an issue that waits on the customer. The hook says
-  // whether this caller may.
-  if (about.userId === null) {
-    authorize(CommunityIssuesAction.SubmitForOthers, stored);
-  }
-
   const body = objectBody<CommentBody>(req);
 
   const added = commentOn(req.params?.number, String(body.body ?? ""), viewerOf(about), {
-    name: typed(body.name),
-    email: typed(body.email),
     source: sourceOf(body.source),
   });
 

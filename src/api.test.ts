@@ -127,18 +127,16 @@ test("JSON routes", () => {
     }
   });
 
-  test("POST /issues/:number/comments adds a comment and answers 201", () => {
-    setUp(null);
+  test("POST /issues/:number/comments adds the current user's comment and answers 201", () => {
+    setUp(ADA);
 
-    const filed = issue("By email", { submitterUserId: null, submitterEmail: "lee@example.com" });
+    const filed = issue("Export to CSV drops the last row");
     const res = response();
 
     setStatus(filed.number, IssueStatus.WaitingOnCustomer, STAFF);
 
     const answered = comment(request({ number: String(filed.number) }, {}, {
       body: "The order number is 1042.",
-      name: "Lee Wong",
-      email: "lee@example.com",
       source: "email",
     }), res);
 
@@ -147,16 +145,15 @@ test("JSON routes", () => {
 
     const stored = listComments(filed.number, STAFF);
 
-    equal(stored.map((one) => [one.id, one.body, one.authorName, one.authorEmail, one.source]), [
-      [answered.id, "The order number is 1042.", "Lee Wong", "lee@example.com", IssueSource.Email],
+    equal(stored.map((one) => [one.id, one.body, one.authorUserId, one.authorEmail, one.source]), [
+      [answered.id, "The order number is 1042.", ADA, null, IssueSource.Email],
     ]);
     equal(findIssue(filed.number, STAFF).status, IssueStatus.Open);
 
     const params = { number: String(filed.number) };
 
-    assert(throws(() => comment(request(params, {}, { body: " ", email: "lee@example.com" }), response())) instanceof ValidationError);
-    assert(throws(() => comment(request(params, {}, { body: "No one." }), response())) instanceof ValidationError);
-    assert(throws(() => comment(request({ number: "999999" }, {}, { body: "x", email: "a@example.com" }), response())) instanceof NotFoundError);
+    assert(throws(() => comment(request(params, {}, { body: " " }), response())) instanceof ValidationError);
+    assert(throws(() => comment(request({ number: "999999" }, {}, { body: "x" }), response())) instanceof NotFoundError);
     equal(listComments(filed.number, STAFF).length, 1);
   });
 
@@ -169,7 +166,7 @@ test("JSON routes", () => {
       || action === CommunityIssuesAction.Comment;
   };
 
-  test("POST /issues/:number/comments with no user is refused unless the hook allows SubmitForOthers, and the issue is unchanged", () => {
+  test("POST /issues/:number/comments with no user is refused whatever the hook allows, and the issue is unchanged", () => {
     setUp(null);
 
     const filed = issue("By email", { submitterUserId: null, submitterEmail: "lee@example.com" });
@@ -183,8 +180,9 @@ test("JSON routes", () => {
     const refusing: Record<string, IssuesHooks> = {
       "a hook that allows the pages": { authorize: pagesOnly },
       "a hook that returns nothing": { authorize: (() => undefined) as unknown as IssuesHooks["authorize"] },
-      "a hook that returns nothing for SubmitForOthers": {
-        authorize: ((action: CommunityIssuesAction) => (pagesOnly(action) ? true : undefined)) as unknown as IssuesHooks["authorize"],
+      "a hook that answers true": { authorize: () => true },
+      "a hook that allows SubmitForOthers": {
+        authorize: (action) => pagesOnly(action) || action === CommunityIssuesAction.SubmitForOthers,
       },
     };
 
@@ -203,20 +201,13 @@ test("JSON routes", () => {
     assert(throws(() => comment(request(params, {}, sent), response())) instanceof ForbiddenError, "no hook refuses");
     equal([findIssue(filed.number, STAFF), listComments(filed.number, STAFF), listEvents(filed.number, STAFF)], before);
 
-    // A signed-in user comments as themselves, and the hook is not asked
-    // for SubmitForOthers.
+    // A signed-in user comments as themselves. Ada did not submit the
+    // issue, so it still waits on the customer.
     setUp(ADA, { authorize: pagesOnly });
 
-    equal(comment(request(params, {}, { body: "From Ada." }), response()).number, filed.number);
+    equal(comment(request(params, {}, { body: "From Ada.", email: "lee@example.com" }), response()).number, filed.number);
     equal(listComments(filed.number, STAFF).map((one) => [one.authorUserId, one.authorEmail]), [[ADA, null]]);
     equal(findIssue(filed.number, STAFF).status, IssueStatus.WaitingOnCustomer);
-
-    // A hook that allows it: the route works as before.
-    setUp(null, { authorize: (action) => pagesOnly(action) || action === CommunityIssuesAction.SubmitForOthers });
-
-    equal(comment(request(params, {}, sent), response()).number, filed.number);
-    equal(listComments(filed.number, STAFF).map((one) => one.authorEmail), [null, "lee@example.com"]);
-    equal(findIssue(filed.number, STAFF).status, IssueStatus.Open);
   });
 
   test("POST /issues with no user is refused unless the hook allows SubmitForOthers, and no issue is filed", () => {

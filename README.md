@@ -355,11 +355,11 @@ so the app decides how a caller proves who it is.
 |---|---|---|---|
 | `POST /issues` | `Create`. For a caller with no user, the hook must also return `true` for `SubmitForOthers`. | `{ title, body?, name?, email?, visibility?, source?, key? }` | 201, or 200 when `key` was sent before: `{ number, key, status, created, trackingUrl? }` |
 | `GET /issues/:number` | `Read` | none | 200: `{ number, title, status, statusName, closeReason, createdAt, lastActivityAt, commentCount }` |
-| `POST /issues/:number/comments` | `Comment`. For a caller with no user, the hook must also return `true` for `SubmitForOthers`. | `{ body, name?, email?, source? }` | 201: `{ id, number, createdAt }` |
+| `POST /issues/:number/comments` | `Comment`. The author is the user `currentUserId` returns. | `{ body, source? }` | 201: `{ id, number, createdAt }` |
 
 A hook returns `true` for `SubmitForOthers` only after it has identified the
-caller from `about.request`, such as by a token in a header: the issue or
-comment is stored under the `email` of the body.
+caller from `about.request`, such as by a token in a header: the issue is
+stored under the `email` of the body.
 
 `email` is required when `currentUserId` returns `null`. `source` is `api`,
 `email` or `agent`. `key` in the body is the `clientKey` of `submitIssue`,
@@ -375,7 +375,12 @@ read and 422 for a body that is not valid.
 | `Create` | The `new-issue` page. `createIssue`. `POST /issues`. |
 | `Comment` | `postComment`. `saveComment` and `removeCommentById` on a comment of one's own. `changeStatus` to close or reopen an issue of one's own. `saveIssue` on an issue of one's own. `POST /issues/:number/comments`. |
 | `Triage` | The `labels` page. `changeStatus` to any status on any issue. `saveIssueLabels`, `assignIssue`, `changeVisibility`, `saveIssue`, `removeIssueByNumber`, `restoreIssueByNumber`, `removeCommentById` and `restoreCommentById` on anyone's issue or comment. `saveLabelRow`, `deleteLabelRow`. Reading private and removed issues. |
-| `SubmitForOthers` | `POST /issues` and `POST /issues/:number/comments` for a caller with no signed-in user. |
+| `SubmitForOthers` | `POST /issues` for a caller with no signed-in user. |
+
+With nobody signed in, the package asks the hook for `Read`, `Create` and
+`SubmitForOthers`, and for `Comment` when the request has the issue's
+tracking key. It refuses every other action with `ForbiddenError` and does
+not ask the hook, so a visitor never triages, edits or removes.
 
 A removed comment keeps its row, and its page shows "This comment was
 removed." Staff read a removed issue.

@@ -8,6 +8,7 @@ import issuesLoad from "./pages/issues";
 import labelsLoad from "./pages/labels";
 import myIssuesLoad from "./pages/my-issues";
 import newIssueLoad from "./pages/new-issue";
+import * as rpc from "./rpc";
 import {
   assignIssue,
   changeStatus,
@@ -623,6 +624,64 @@ test("authorize", () => {
 
     assert(throws(() => changeStatus(made.own.number, IssueStatus.Open)) instanceof ForbiddenError);
     equal(changeStatus(made.own.number, IssueStatus.Closed).statusName, "Closed");
+  });
+
+  test("with nobody signed in and a hook that answers true, everything that is not public refuses and writes nothing", () => {
+    configure({}, { authorize: () => true, currentUserId: () => ADA });
+
+    const made = rows();
+
+    setUp(null, { authorize: () => true });
+
+    const before = counts();
+    const params = { number: String(made.bens.number) };
+
+    // Every function a visitor is refused. An rpc function is listed under
+    // its own name, so the check below finds one that was added and is in
+    // neither list.
+    const refused: Record<string, () => unknown> = {
+      "labels load": () => labelsLoad(request(), RESPONSE),
+      "POST /issues/:number/comments": () => commentRoute(request(params, {}, { body: "From the API.", email: "ben@example.com" }), response()),
+      postComment: () => postComment(made.bens.number, "Me too."),
+      saveComment: () => saveComment(made.bensComment.id, "Changed."),
+      removeCommentById: () => removeCommentById(made.bensComment.id),
+      restoreCommentById: () => restoreCommentById(made.removed.id),
+      changeStatus: () => changeStatus(made.bens.number, IssueStatus.Closed),
+      saveIssue: () => saveIssue(made.bens.number, "Changed", "Changed."),
+      saveIssueLabels: () => saveIssueLabels(made.bens.number, [made.bug.id]),
+      assignIssue: () => assignIssue(made.bens.number, SAM),
+      changeVisibility: () => changeVisibility(made.bens.number, IssueVisibility.Private),
+      removeIssueByNumber: () => removeIssueByNumber(made.bens.number, "Spam"),
+      restoreIssueByNumber: () => restoreIssueByNumber(made.bens.number),
+      saveLabelRow: () => saveLabelRow({ name: "billing" }),
+      deleteLabelRow: () => deleteLabelRow(made.bug.id),
+    };
+
+    for (const [name, call] of Object.entries(refused)) {
+      const err = throws(call);
+
+      assert(err instanceof ForbiddenError, `${name} is refused`);
+      equal(err.message, new ForbiddenError().message, `${name} is refused with the error and no words of its own`);
+      equal(counts(), before, `${name} wrote nothing`);
+    }
+
+    // The rpc functions a visitor may call: the new issue form.
+    const open = ["createIssue"];
+
+    for (const [name, exported] of Object.entries(rpc as Record<string, unknown>)) {
+      if (typeof exported === "function" && !name.endsWith("Async")) {
+        assert(name in refused || open.includes(name), `${name} is an rpc function this test does not name`);
+      }
+    }
+
+    // What is public still answers a visitor: reading public issues, and
+    // submitting one from the form with a name and an email address.
+    equal(issuesLoad(request(), RESPONSE).rows.length, 2);
+    equal(issueLoad(request(params), RESPONSE).view.number, made.bens.number);
+    equal(myIssuesLoad(request(), RESPONSE).open.rows, []);
+    equal(newIssueLoad(request(), RESPONSE).signedIn, false);
+    equal(statusRoute(request(params), response()).number, made.bens.number);
+    equal(createIssue({ title: "From a visitor", body: "", name: "Lee Wong", email: "lee@example.com" }).created, true);
   });
 
   test("createIssue files the form as the current user, or as the name and email a visitor typed", () => {

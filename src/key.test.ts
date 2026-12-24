@@ -140,12 +140,17 @@ test("tracking keys", () => {
       removeIssueByNumber: () => removeIssueByNumber(number),
     };
 
-    for (const [name, call] of Object.entries(calls)) {
-      equal(throws(call).message, "refused Triage", name);
-    }
+    // Nobody is signed in, so the package refuses each before it asks the
+    // hook, which here would allow everything but Triage.
+    calls.saveComment = () => saveComment(added.id, "Changed.");
+    calls.removeCommentById = () => removeCommentById(added.id);
 
-    assert(throws(() => saveComment(added.id, "Changed.")) instanceof NotFoundError);
-    assert(throws(() => removeCommentById(added.id)) instanceof NotFoundError);
+    for (const [name, call] of Object.entries(calls)) {
+      const err = throws(call);
+
+      assert(err instanceof ForbiddenError, `${name} is refused`);
+      equal(err.message, new ForbiddenError().message, name);
+    }
 
     const kept = findIssue(number, STAFF);
 

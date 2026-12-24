@@ -218,11 +218,43 @@ export async function currentUserAsync(): Promise<string | null> {
   return (await hooks.currentUserId()) ?? null;
 }
 
+/*
+ * The actions the hook is asked about when nobody is signed in. With nobody
+ * signed in every other action is refused before the hook is called, so a
+ * hook that answers true for everything still lets no visitor triage, edit
+ * or remove.
+ *
+ * Read: an app may show its public issues to visitors.
+ * Create: the new issue form takes a name and an email address from a
+ * visitor.
+ * SubmitForOthers: it is asked only of a JSON route's caller with no user.
+ */
+const PUBLIC_ACTIONS: CommunityIssuesAction[] = [
+  CommunityIssuesAction.Read,
+  CommunityIssuesAction.Create,
+  CommunityIssuesAction.SubmitForOthers,
+];
+
+/*
+ * Whether the hook is asked about an action when nobody is signed in: a
+ * public action, and Comment by the holder of an issue's tracking key. The
+ * caller sets keyIssueId only after it checked the key against the issue,
+ * and the submitter with no account answers on that one issue with it.
+ */
+function askedForNobody(action: CommunityIssuesAction, about: IssuesRequest): boolean {
+  if (PUBLIC_ACTIONS.includes(action)) {
+    return true;
+  }
+
+  return action === CommunityIssuesAction.Comment && about.keyIssueId !== undefined;
+}
+
 /**
  * Throws unless the app's `authorize` hook allows the action. The hook's
  * answer is waited for, so a hook that reads the database refuses before
- * anything is read or written. It returns what the hook was told, with the
- * current user in it.
+ * anything is read or written. With nobody signed in, an action that is not
+ * public is refused and the hook is not asked. It returns what the hook was
+ * told, with the current user in it.
  *
  * @server
  * @redirect to=authorizeAsync
@@ -248,6 +280,10 @@ export async function authorizeAsync(
     ...about,
     userId: about.userId === undefined ? await currentUserAsync() : about.userId,
   };
+
+  if (told.userId === null && !askedForNobody(action, told)) {
+    throw new ForbiddenError();
+  }
 
   // Only true allows. A hook that returns nothing, false or any other value
   // refuses, so a hook that forgets to answer never opens a page. An error
