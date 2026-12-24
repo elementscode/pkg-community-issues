@@ -123,7 +123,7 @@ emails nobody. The app sends each email in `onOpened` and `onStatusChanged`.
 
 Each function is exported from `@elements/community-issues`. A function that
 takes an issue's number also takes a `Viewer`, and throws a `NotFoundError`
-for an issue the viewer cannot read. The functions do not call `authorize`.
+for an issue the viewer cannot read.
 
 `Viewer` is `{ userId: string | null, staff: boolean, keyIssueId?: string }`.
 Staff read every issue, and `keyIssueId` is the one issue read by its
@@ -137,32 +137,32 @@ defaults to the `defaultVisibility` option and `source` to `web`.
 An `Issue` and a `Comment` have the columns of their table under Tables,
 without `search`.
 
-| Function | Result |
-|---|---|
-| `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. |
-| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, key, status, created }`. `key` is the tracking key, or `""`. A second call with the same `clientKey` returns the first issue with `created: false`. |
-| `issueStatus(number, viewer): IssueStatusReport` | What `GET /issues/:number` answers. |
-| `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. |
-| `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. Each member of the filter is optional: `open` (`true` is open, in progress and waiting on customer), `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. |
-| `countIssues(filter, viewer): IssueCounts` | `{ open, closed }` for the filter. |
-| `commentOn(number, body, viewer, by?: CommentBy): Comment` | Adds a comment and calls `onCommented`. With no user in the viewer, `by` gives `{ name?, email?, source? }`, and `email` is required. |
-| `setStatus(number, status, viewer, closeReason?): Issue` | Changes the status, records the event, and calls `onStatusChanged` and, for a close, `onClosed`. |
-| `closeIssue(number, reason: CloseReason, viewer): Issue`, `reopenIssue(number, viewer): Issue` | `setStatus` to `closed` with a reason, and to `open`. |
-| `setLabels(number, labelIds: string[], viewer): Label[]` | Gives the issue exactly these labels and records each one added and removed. |
-| `assign(number, assigneeUserId: string \| null, viewer): Issue` | Assigns the issue, or unassigns it with `null`, and records the event. It calls no hook. |
-| `setVisibility(number, visibility, viewer): Issue` | Makes the issue public or private. |
-| `editIssue(number, { title, body }, viewer): Issue` | Changes the title and the body and sets `editedAt`. |
-| `removeIssue(number, reason, viewer): Issue`, `restoreIssue(number, viewer): Issue` | Removes the issue, and puts it back. |
-| `listComments(number, viewer): Comment[]` | The comments, the oldest first. A removed comment has an empty `body`. |
-| `editComment(commentId, body, viewer): Comment` | Changes a comment. Only its author and staff can. |
-| `removeComment(commentId, reason, viewer): Comment`, `restoreComment(commentId, viewer): Comment` | Removes a comment, which its author and staff can, and puts it back, which staff can. |
-| `listEvents(number, viewer): IssueEvent[]` | The events, the oldest first. |
-| `listLabels(): LabelWithCount[]` | Every label with its count of issues. |
-| `saveLabel(input: NewLabel): Label`, `deleteLabel(labelId): void` | Adds a label from `{ name, color?, description?, id? }` or, with an `id`, changes it. Deletes a label from every issue. |
-| `referenceFor(number, viewer): Reference \| null` | `{ token: "#128", number, title, state, variant }` for a mention of the issue on another page, and `null` for an issue the viewer cannot read. The app adds the address. |
-| `noteMention(number, mention: Mention): boolean` | Records "mentioned this in" on the issue's timeline from `{ title, url, byUserId }`, once for each `url`. The `url` starts with `/` or `https://`. |
-| `trackingKey(issue): string`, `trackingQuery(issue): string` | The tracking key, and `?key=<key>`. Each is `""` for an issue with no key. |
-| `isTrackingKey(issue, key): boolean` | Whether `key` is the issue's tracking key. |
+| Function | Result | Access |
+|---|---|---|
+| `openIssue(input: NewIssue): Issue` | Submits an issue and calls `onOpened`. | the caller authorizes |
+| `submitIssue(input: NewIssue): SubmittedIssue` | Submits an issue and returns `{ number, key, status, created }`. `key` is the tracking key, or `""`. A second call with the same `clientKey` returns the first issue with `created: false`. | the caller authorizes |
+| `issueStatus(number, viewer): IssueStatusReport` | What `GET /issues/:number` answers. | the caller authorizes |
+| `findIssue(number, viewer): IssueWithLabels` | The issue with its labels and its count of comments. | the caller authorizes |
+| `listIssues(filter: IssueFilter, viewer): IssueWithLabels[]` | The issues the viewer can read, the last active first. Each member of the filter is optional: `open` (`true` is open, in progress and waiting on customer), `status`, `labelId`, `assigneeUserId`, `submitterUserId`, `text`, `limit` and `offset`. | the caller authorizes |
+| `countIssues(filter, viewer): IssueCounts` | `{ open, closed }` for the filter. | the caller authorizes |
+| `commentOn(number, body, viewer, by?: CommentBy): Comment` | Adds a comment and calls `onCommented`. With no user in the viewer, `by` gives `{ name?, email?, source? }`, and `email` is required. | the caller authorizes |
+| `setStatus(number, status, viewer, closeReason?): Issue` | Changes the status, records the event, and calls `onStatusChanged` and, for a close, `onClosed`. | the caller authorizes |
+| `closeIssue(number, reason: CloseReason, viewer): Issue`, `reopenIssue(number, viewer): Issue` | `setStatus` to `closed` with a reason, and to `open`. | the caller authorizes |
+| `setLabels(number, labelIds: string[], viewer): Label[]` | Gives the issue exactly these labels and records each one added and removed. | the caller authorizes |
+| `assign(number, assigneeUserId: string \| null, viewer): Issue` | Assigns the issue, or unassigns it with `null`, and records the event. It calls no hook. | the caller authorizes |
+| `setVisibility(number, visibility, viewer): Issue` | Makes the issue public or private. | the caller authorizes |
+| `editIssue(number, { title, body }, viewer): Issue` | Changes the title and the body and sets `editedAt`. | the caller authorizes |
+| `removeIssue(number, reason, viewer): Issue`, `restoreIssue(number, viewer): Issue` | Removes the issue, and puts it back. | the caller authorizes |
+| `listComments(number, viewer): Comment[]` | The comments, the oldest first. A removed comment has an empty `body`. | the caller authorizes |
+| `editComment(commentId, body, viewer): Comment` | Changes a comment. Only its author and staff can. | the caller authorizes |
+| `removeComment(commentId, reason, viewer): Comment`, `restoreComment(commentId, viewer): Comment` | Removes a comment, which its author and staff can, and puts it back, which staff can. | the caller authorizes |
+| `listEvents(number, viewer): IssueEvent[]` | The events, the oldest first. | the caller authorizes |
+| `listLabels(): LabelWithCount[]` | Every label with its count of issues. | the caller authorizes |
+| `saveLabel(input: NewLabel): Label`, `deleteLabel(labelId): void` | Adds a label from `{ name, color?, description?, id? }` or, with an `id`, changes it. Deletes a label from every issue. | the caller authorizes |
+| `referenceFor(number, viewer): Reference \| null` | `{ token: "#128", number, title, state, variant }` for a mention of the issue on another page, and `null` for an issue the viewer cannot read. The app adds the address. | the caller authorizes |
+| `noteMention(number, mention: Mention): boolean` | Records "mentioned this in" on the issue's timeline from `{ title, url, byUserId }`, once for each `url`. The `url` starts with `/` or `https://`. | the caller authorizes |
+| `trackingKey(issue): string`, `trackingQuery(issue): string` | The tracking key, and `?key=<key>`. Each is `""` for an issue with no key. | reads no stored data |
+| `isTrackingKey(issue, key): boolean` | Whether `key` is the issue's tracking key. | reads no stored data |
 
 `./models` also exports `statusName`, `statusTone`, `closeReasonName`,
 `sourceName`, `statusSteps`, `isOpen`, `ago` and `issueNumbersIn`.
