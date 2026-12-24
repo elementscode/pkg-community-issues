@@ -132,7 +132,11 @@ tracking key.
 `NewIssue` is `{ title, body?, submitterUserId?, submitterName?,
 submitterEmail?, visibility?, source?, clientKey?, labelIds? }`.
 `submitterEmail` is required without a `submitterUserId`. `visibility`
-defaults to the `defaultVisibility` option and `source` to `web`.
+defaults to the `defaultVisibility` option and `source` to `web`. The
+maximum of `title` is 300 characters, of `submitterName` 100, of
+`clientKey` 200 and of `body` 100,000. `title` and `submitterName` are stored
+as one line. The maximum of `submitterEmail` is 254 characters, and it is one
+address: `name@example.com`, with no comma, semicolon, bracket or space.
 
 An `Issue` and a `Comment` have the columns of their table under Tables,
 without `search`.
@@ -335,7 +339,8 @@ address of the issue's page and `from` is an `IssueStatus`.
 `IssueReceivedData` has `to`, `submitterUserId`, `name`, `subject`, `number`,
 `title` and `url`. `IssueStatusChangedData` adds `status`, `statusName`,
 `fromStatusName` and `closeReasonName`, which is `null` for an issue that is
-not closed.
+not closed. For a submitter with no account, `to` is the address they typed,
+`name` is `null`, `title` is `""` and `subject` has the issue's number alone.
 
 ## API
 

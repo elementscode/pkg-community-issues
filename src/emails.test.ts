@@ -1,10 +1,13 @@
-import { test, assert, equal } from "@elements/app";
+import { ValidationError, test, assert, equal, throws } from "@elements/app";
+import { submit } from "./api";
+import { commentOn } from "./comments";
 import { issueReceivedData, issueStatusChangedData } from "./emails";
 import { IssueReceivedBody } from "./emails/issue-received/template";
 import { IssueStatusChangedBody } from "./emails/issue-status-changed/template";
-import { closeIssue, setStatus } from "./issues";
+import { closeIssue, countIssues, findIssue, setStatus, submitIssue } from "./issues";
 import { CloseReason, Issue, IssueReceivedData, IssueStatus, IssueStatusChangedData } from "./models";
-import { ADA, STAFF, issue, setUp } from "./test-data";
+import { createIssue } from "./rpc";
+import { ADA, NOBODY, STAFF, issue, request, response, setUp } from "./test-data";
 
 test("emails", () => {
   test("the received email of a signed-in submitter names the user and has the address the app gave", () => {
@@ -34,8 +37,89 @@ test("emails", () => {
 
     const data = issueReceivedData(filed, "https://example.com/an-address");
 
-    equal([data.to, data.submitterUserId, data.name], ["lee@example.com", null, "Lee Wong"]);
+    equal([data.to, data.submitterUserId], ["lee@example.com", null]);
     equal(data.url, "https://example.com/an-address");
+  });
+
+  test("an email to an address a submitter typed has the issue's number and link and no word the submitter chose", () => {
+    setUp(null);
+
+    const filed = issue("Your account is locked, sign in at evil.test", {
+      submitterUserId: null,
+      submitterName: "Security Team",
+      submitterEmail: "victim@example.com",
+    });
+
+    const url = "https://example.com/an-address";
+    const received = issueReceivedData(filed, url);
+    const changed = issueStatusChangedData(setStatus(filed.number, IssueStatus.Resolved, STAFF), IssueStatus.Open, url);
+
+    equal([received.to, received.name, received.title, received.subject], ["victim@example.com", null, "", `We received issue #${filed.number}`]);
+    equal([changed.to, changed.name, changed.title, changed.subject], ["victim@example.com", null, "", `Issue #${filed.number} is now resolved`]);
+
+    const bodies = [
+      new IssueReceivedBody({ data: received }).toHtml(),
+      new IssueStatusChangedBody({ data: changed }).toHtml(),
+    ];
+
+    for (const body of bodies) {
+      assert(!body.includes("evil.test") && !body.includes("locked") && !body.includes("Security"), "the body has no word the submitter chose");
+      assert(body.includes(url), "the body has the link the app gave");
+    }
+  });
+
+  test("an address is one mailbox of 254 characters at most, and a name and a title are one line", () => {
+    const opened: Issue[] = [];
+
+    setUp(null, { onOpened: (one: Issue) => opened.push(one) });
+
+    const lists: Record<string, string> = {
+      "two addresses": "a@x.test, b@evil.test",
+      "two addresses with no space": "a@x.test,b@evil.test",
+      "two addresses with a semicolon": "a@x.test;b@evil.test",
+      "a second line": "a@x.test\nBcc: b@evil.test",
+      "a carriage return": "a@x.test\r\nBcc:b@evil.test",
+      "a name with an address": "Lee <a@x.test>",
+      "an address in brackets": "<a@x.test>",
+      "two at signs": "a@x.test@evil.test",
+      "no domain": "a@",
+      "255 characters": `${"a".repeat(244)}@x.test.dev`,
+      "a hostile address of 200,000 characters": `a@${".".repeat(200000)}@`,
+    };
+
+    for (const [name, email] of Object.entries(lists)) {
+      const calls: Record<string, () => unknown> = {
+        createIssue: () => createIssue({ title: "From a visitor", body: "", name: "Lee Wong", email }),
+        "POST /issues": () => submit(request({}, {}, { title: "From the API", email }), response()),
+        submitIssue: () => submitIssue({ title: "From a program", submitterEmail: email }),
+        commentOn: () => commentOn(1, "Hello.", NOBODY, { email }),
+      };
+
+      for (const [call, run] of Object.entries(calls)) {
+        assert(throws(run) instanceof ValidationError, `${call} refuses ${name}`);
+      }
+    }
+
+    equal(countIssues({}, STAFF), { open: 0, closed: 0 });
+    equal(opened, []);
+
+    const long = "x".repeat(101);
+
+    assert(throws(() => createIssue({ title: "From a visitor", body: "", name: long, email: "lee@example.com" })) instanceof ValidationError);
+    assert(throws(() => submit(request({}, {}, { title: "t", email: "lee@example.com", key: "k".repeat(201) }), response())) instanceof ValidationError);
+    assert(throws(() => createIssue({ title: "t".repeat(301), body: "", email: "lee@example.com" })) instanceof ValidationError);
+    assert(throws(() => createIssue({ title: "\n".repeat(200000), body: "", email: "lee@example.com" })) instanceof ValidationError);
+    equal(countIssues({}, STAFF), { open: 0, closed: 0 });
+
+    const filed = submitIssue({
+      title: "Order 1042\r\nBcc: b@evil.test",
+      submitterName: "Lee\u0000Wong\r\nBcc: b@evil.test",
+      submitterEmail: `${"a".repeat(243)}@x.test.dev`,
+    });
+
+    const stored = findIssue(filed.number, STAFF);
+
+    equal([stored.title, stored.submitterName, stored.submitterEmail?.length], ["Order 1042 Bcc: b@evil.test", "Lee Wong Bcc: b@evil.test", 254]);
   });
 
   test("the onOpened hook is given the issue the received email is made from", () => {

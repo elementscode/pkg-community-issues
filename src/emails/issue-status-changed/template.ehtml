@@ -13,8 +13,13 @@ import { IssueStatus } from "../../models";
 
   <p e:if={data.name}>Hello {data.name},</p>
 
-  <p>
+  <p e:if={data.title}>
     The status of your issue, {data.title}, changed from {data.fromStatusName.toLowerCase()}
+    to {data.statusName.toLowerCase()}.
+  </p>
+
+  <p e:if={!data.title}>
+    The status of your issue changed from {data.fromStatusName.toLowerCase()}
     to {data.statusName.toLowerCase()}.
   </p>
 

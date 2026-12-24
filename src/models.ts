@@ -294,10 +294,14 @@ export interface IssueReceivedData {
   to: string | null;
   submitterUserId: string | null;
 
-  /** The name the submitter gave, or null. */
+  /** The name stored with a signed-in submitter's issue, or null. It is null when `to` is set. */
   name: string | null;
+
+  /** The issue's number and, for a signed-in submitter, its title. */
   subject: string;
   number: number;
+
+  /** The issue's title, or "" when `to` is set: an address a submitter typed gets no words they chose. */
   title: string;
 
   /**

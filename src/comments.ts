@@ -1,5 +1,5 @@
 import { ForbiddenError, NotFoundError, ValidationError, db, sql } from "@elements/app";
-import { checkedEmail, checkedViewer, isId, typed } from "./checks";
+import { checkedEmail, checkedName, checkedViewer, isId, typed } from "./checks";
 import { CommentAbout, IssuesRequest, aboutOf, reportCommented, reportsComments } from "./configure";
 import { findIssue, issueColumns, readableBy, setStatus, touchActivity } from "./issues";
 import { Comment, CommentBy, ISSUE_SOURCES, Issue, IssueSource, IssueStatus, Viewer } from "./models";
@@ -140,11 +140,16 @@ export function commentOn(number: number | string, body: string, viewer: Viewer,
     throw new ValidationError("A comment's source is web, api, email or agent.");
   }
 
+  // What `by` holds is checked before anything is read, whoever the author
+  // turns out to be.
+  const sentEmail = checkedEmail(by.email);
+  const sentName = checkedName(by.name);
+
   return db.tx(() => {
     const issue = findIssue(number, who);
     const keyed = who.userId === null && who.keyIssueId === issue.id;
-    const email = who.userId !== null ? null : keyed ? issue.submitterEmail : checkedEmail(by.email);
-    const name = who.userId !== null ? null : keyed ? issue.submitterName : typed(by.name);
+    const email = who.userId !== null ? null : keyed ? issue.submitterEmail : sentEmail;
+    const name = who.userId !== null ? null : keyed ? issue.submitterName : sentName;
 
     if (who.userId === null && email === null) {
       throw new ValidationError("A comment needs a signed-in author or an email address.");

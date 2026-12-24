@@ -11,7 +11,9 @@ import type { IssueReceivedData } from "../../models";
 
   <p e:if={data.name}>Hello {data.name},</p>
 
-  <p>Your issue is number {data.number}: {data.title}</p>
+  <p e:if={data.title}>Your issue is number {data.number}: {data.title}</p>
+
+  <p e:if={!data.title}>Your issue is number {data.number}.</p>
 
   <p>The issue's page shows its status and every reply.</p>
 

@@ -1,5 +1,15 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
-import { checkedEmail, checkedId, checkedNumber, checkedViewer, isId, typed } from "./checks";
+import {
+  checkedClientKey,
+  checkedEmail,
+  checkedId,
+  checkedName,
+  checkedNumber,
+  checkedTitle,
+  checkedViewer,
+  isId,
+  typed,
+} from "./checks";
 import { IssuesRequest, aboutOf, issuesOptions, reportOpened, reportStatusChanged } from "./configure";
 import { KeyedIssue, isTrackingKey, trackingKey } from "./key";
 import {
@@ -346,20 +356,13 @@ export function countIssues(filter: IssueFilter, viewer: Viewer): IssueCounts {
 
 /* What a new issue will hold: the input, checked. */
 function checkedIssue(input: NewIssue) {
-  const title = (input.title ?? "").trim();
-  const body = (input.body ?? "").trim();
+  const title = checkedTitle(input.title);
+  const body = typeof input.body === "string" ? input.body.trim() : "";
   const visibility = input.visibility ?? issuesOptions().defaultVisibility;
   const source = input.source ?? IssueSource.Web;
   const submitterUserId = input.submitterUserId ?? null;
   const submitterEmail = checkedEmail(input.submitterEmail);
-
-  if (title === "") {
-    throw new ValidationError("An issue needs a title.");
-  }
-
-  if (title.length > 300) {
-    throw new ValidationError("A title is 300 characters at most.");
-  }
+  const clientKey = checkedClientKey(input.clientKey);
 
   if (body.length > 100000) {
     throw new ValidationError("An issue is 100,000 characters at most.");
@@ -387,9 +390,9 @@ function checkedIssue(input: NewIssue) {
     visibility,
     source,
     submitterUserId,
-    submitterName: typed(input.submitterName),
+    submitterName: checkedName(input.submitterName),
     submitterEmail,
-    clientKey: typed(input.clientKey),
+    clientKey,
     labelIds: (input.labelIds ?? []).map((id) => checkedId(id, "A label")),
   };
 }
@@ -477,7 +480,7 @@ export interface FiledIssue {
  * @server
  */
 export function fileIssue(input: NewIssue): FiledIssue {
-  const clientKey = typed(input.clientKey);
+  const clientKey = checkedClientKey(input.clientKey);
   const userId = input.submitterUserId ?? null;
   const email = userId === null ? checkedEmail(input.submitterEmail) : null;
 
@@ -809,16 +812,8 @@ export function setVisibility(number: number | string, visibility: IssueVisibili
  * @server
  */
 export function editIssue(number: number | string, input: { title: string; body: string }, viewer: Viewer): Issue {
-  const title = (input.title ?? "").trim();
-  const body = (input.body ?? "").trim();
-
-  if (title === "") {
-    throw new ValidationError("An issue needs a title.");
-  }
-
-  if (title.length > 300) {
-    throw new ValidationError("A title is 300 characters at most.");
-  }
+  const title = checkedTitle(input?.title);
+  const body = typeof input?.body === "string" ? input.body.trim() : "";
 
   if (body.length > 100000) {
     throw new ValidationError("An issue is 100,000 characters at most.");
