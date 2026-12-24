@@ -4,8 +4,10 @@ A help desk and issue tracker for an app: support tickets, bug reports and
 requests. A person, another system or an agent submits an issue. The issue's
 page shows its status as four steps and a timeline of every comment and
 change. The package has five pages, three JSON routes and the bodies of two
-emails. It has no users table: the app's hooks say who is signed in and who
-is staff.
+emails. The app's hooks say who is signed in and who is staff, so the
+tracker uses the app's own users.
+
+Its page: https://elements.dev/packages/@elements/community-issues
 
 ## Integration
 
@@ -345,8 +347,8 @@ read and 422 for a body that is not valid.
 | `Comment` | `postComment`. `saveComment` and `removeCommentById` on a comment of one's own. `changeStatus` to close or reopen an issue of one's own. `saveIssue` on an issue of one's own. `POST /issues/:number/comments`. |
 | `Triage` | The `labels` page. `changeStatus` to any status on any issue. `saveIssueLabels`, `assignIssue`, `changeVisibility`, `saveIssue`, `removeIssueByNumber`, `restoreIssueByNumber`, `removeCommentById` and `restoreCommentById` on anyone's issue or comment. `saveLabelRow`, `deleteLabelRow`. Reading private and removed issues. |
 
-The package has no rate limit. A removed comment keeps its row, and its page
-shows "This comment was removed." Only staff read a removed issue.
+A removed comment keeps its row, and its page shows "This comment was
+removed." Staff read a removed issue.
 
 ## Tables
 
