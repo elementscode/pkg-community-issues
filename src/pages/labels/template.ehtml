@@ -2,6 +2,12 @@ import "../issues/style.css";
 import "./style.css";
 import type { LabelsData, LabelsLinks } from "./index";
 import { flush } from "@elements/app";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogFooter,
+} from "@elements/ui/alert-dialog";
 import { Badge } from "@elements/ui/badge";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
@@ -23,6 +29,17 @@ interface LabelForm {
   description: string;
   error: string;
   saving: boolean;
+}
+
+/* The label the page asks about before it deletes it. */
+interface Asking {
+  open: boolean;
+  label: LabelWithCount | null;
+  deleting: boolean;
+  error: string;
+
+  /* The control that takes the focus when the dialog closes after a delete. */
+  focus: string;
 }
 
 /* The labels the page shows. The rpc functions return every label again. */
@@ -100,12 +117,45 @@ async function onSave(shown: Shown, form: LabelForm): Promise<void> {
   }
 }
 
-async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): Promise<void> {
-  if (!confirm(`Delete the label ${label.name}? ${issuesText(label.issueCount)} will lose it.`)) {
+/* Opens the dialog that asks before a label is deleted. */
+function askDelete(asking: Asking, label: LabelWithCount): void {
+  asking.label = label;
+  asking.error = "";
+  asking.focus = "";
+  asking.open = true;
+}
+
+function askTitle(asking: Asking): string {
+  return `Delete the label ${asking.label?.name ?? ""}?`;
+}
+
+function askDescription(asking: Asking): string {
+  return `${issuesText(asking.label?.issueCount ?? 0)} will lose it.`;
+}
+
+/* Where the focus goes when the dialog closes: after a delete to the
+   control chosen for it, else back to the Delete button that opened it. */
+function focusAfter(asking: Asking): HTMLElement | boolean {
+  if (asking.focus === "") {
+    return true;
+  }
+
+  return document.querySelector<HTMLElement>(asking.focus) ?? true;
+}
+
+/* Deletes the label the dialog asks about. The dialog stays open until
+   the answer is in, and shows the message when the label was not deleted. */
+async function onDelete(shown: Shown, form: LabelForm, asking: Asking, e: MouseEvent): Promise<void> {
+  e.preventDefault();
+
+  const label = asking.label;
+
+  if (label === null || asking.deleting) {
     return;
   }
 
-  form.error = "";
+  asking.deleting = true;
+  asking.error = "";
 
   const next = focusAfterDelete(shown.labels, label);
 
@@ -116,10 +166,13 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
       clear(form);
     }
 
+    asking.focus = next;
     flush();
-    document.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
+    asking.open = false;
   } catch (err) {
-    form.error = err instanceof Error && err.message ? err.message : "The label was not deleted. Try again.";
+    asking.error = err instanceof Error && err.message ? err.message : "The label was not deleted. Try again.";
+  } finally {
+    asking.deleting = false;
   }
 }
 
@@ -141,6 +194,7 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
     error: "",
     saving: false,
   },
+  private asking: Asking = { open: false, label: null, deleting: false, error: "", focus: "" },
 )>
   <div class="community-issues-page">
     <PageHeader
@@ -213,7 +267,7 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
                     size="sm"
                     variant="ghost"
                     data-community-issues-delete={label.id}
-                    onclick={() => onDelete(shown, form, label)}
+                    onclick={() => askDelete(asking, label)}
                   >
                     Delete
                   </Button>
@@ -224,5 +278,25 @@ async function onDelete(shown: Shown, form: LabelForm, label: LabelWithCount): P
         </table>
       </Table>
     </TableFrame>
+
+    <AlertDialog
+      open={asking.open}
+      title={askTitle(asking)}
+      description={askDescription(asking)}
+      finalFocus={() => focusAfter(asking)}
+    >
+      <p class="community-issues-label-delete-error" role="alert">{asking.error}</p>
+
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={asking.deleting}>Cancel</AlertDialogCancel>
+        <AlertDialogAction
+          variant="danger"
+          loading={asking.deleting}
+          onclick={(e: MouseEvent) => onDelete(shown, form, asking, e)}
+        >
+          Delete label
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialog>
   </div>
 </Labels>

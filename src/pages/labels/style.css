@@ -21,6 +21,15 @@
     white-space: nowrap;
   }
 
+  /* What the dialog says when a label was not deleted. The line is held
+     while it is empty, so the message moves no button. */
+  .community-issues-label-delete-error {
+    min-block-size: 1lh;
+    margin: 0;
+    color: var(--danger-ink);
+    font-size: var(--text-sm);
+  }
+
   .community-issues-label-actions {
     display: flex;
     justify-content: flex-end;
