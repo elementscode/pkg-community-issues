@@ -719,4 +719,30 @@ test("pages", () => {
     equal(imagesAsLinks("![a](b) and `![c](d)`"), "[a](b) and `![c](d)`");
     equal(imagesAsLinks(`${"![".repeat(100000)}`).length, 200000);
   });
+
+  test("the text of an issue links to a web address and to no mailto address a person wrote", () => {
+    const written = [
+      "[Write to support](mailto:support@tracker.test?cc=boss%40corp.test&subject=Invoice)",
+      "",
+      "<mailto:second@tracker.test?bcc=boss%40corp.test>",
+      "",
+      "[The docs](https://tracker.test/docs)",
+    ].join("\n");
+
+    const body = new Body({ markdown: written }).toHtml();
+    const hrefs = [...body.matchAll(/href=['"]([^'"]*)['"]/g)].map((match) => match[1]);
+
+    equal(hrefs, ["https://tracker.test/docs"]);
+    assert(body.includes("Write to support"), "the words of the link are still shown");
+  });
+
+  test("a mention's address that a browser reads as another site's is refused", () => {
+    setUp();
+
+    const filed = issue();
+
+    for (const url of ["/\\example.com/x", "/\\/example.com/x", "/\t/example.com/x", "https:example.com"]) {
+      assert(throws(() => noteMention(filed.number, { title: "A thread", url, byUserId: null })) instanceof ValidationError, url);
+    }
+  });
 });

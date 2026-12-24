@@ -1108,8 +1108,10 @@ export function noteMention(number: number | string, mention: Mention): boolean 
   }
 
   // The address becomes a link on the issue's page, so it is a path of the
-  // app or a web address and nothing a browser would run.
-  if (!/^(https?:\/\/|\/(?!\/))/i.test(url)) {
+  // app or a web address and nothing a browser would run. A browser reads
+  // a backslash as a slash and drops a tab or a line break, so a path
+  // with one could open another site, and no address holds one.
+  if (!/^(https?:\/\/|\/(?![\/\\]))[^\s\\\u0000-\u001f\u007f]*$/i.test(url)) {
     throw new ValidationError("A mention's address starts with / or with https://.");
   }
 
