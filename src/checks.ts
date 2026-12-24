@@ -54,30 +54,23 @@ export const NAME_MAX = 100;
 const NOT_IN_A_MAILBOX = ",;<>\"()\\";
 
 /**
- * An email address trimmed and in lowercase, null when none was given, or
- * a ValidationError. The address is one mailbox: at most EMAIL_MAX
- * characters, one "@" with text on both sides, and no comma, semicolon,
+ * Whether text is one email address: one mailbox of at most EMAIL_MAX
+ * characters, with one "@" and text on both sides, and no comma, semicolon,
  * angle bracket, quote, space or control character, so mail to it goes to
  * that address and no other. The length is checked first and each
  * character is read once.
+ *
+ * This is the package's one check of an address. `@elements/app` exports
+ * `isEmailAddress` with the same rule from the version after the one this
+ * package installs, and this function's body is then a call to it.
  */
-export function checkedEmail(text: unknown): string | null {
-  if (typeof text !== "string") {
-    return null;
-  }
-
-  if (text.length > EMAIL_MAX * 4) {
-    throw new ValidationError("An email address looks like name@example.com.");
-  }
-
-  const email = text.trim().toLowerCase();
-
-  if (email === "") {
-    return null;
+export function isEmailAddress(email: string): boolean {
+  if (email.length > EMAIL_MAX) {
+    return false;
   }
 
   const at = email.indexOf("@");
-  let one = email.length <= EMAIL_MAX && at > 0 && at === email.lastIndexOf("@") && at < email.length - 1;
+  let one = at > 0 && at === email.lastIndexOf("@") && at < email.length - 1;
 
   for (let index = 0; one && index < email.length; index++) {
     const code = email.charCodeAt(index);
@@ -93,7 +86,30 @@ export function checkedEmail(text: unknown): string | null {
       && !NOT_IN_A_MAILBOX.includes(email[index]);
   }
 
-  if (!one) {
+  return one;
+}
+
+/**
+ * An email address trimmed and in lowercase, null when none was given, or
+ * a ValidationError for text that is not one email address.
+ */
+export function checkedEmail(text: unknown): string | null {
+  if (typeof text !== "string") {
+    return null;
+  }
+
+  // Text this long is no address, and is refused before it is trimmed.
+  if (text.length > EMAIL_MAX * 4) {
+    throw new ValidationError("An email address looks like name@example.com.");
+  }
+
+  const email = text.trim().toLowerCase();
+
+  if (email === "") {
+    return null;
+  }
+
+  if (!isEmailAddress(email)) {
     throw new ValidationError("An email address looks like name@example.com.");
   }
 
