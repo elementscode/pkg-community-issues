@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { typed } from "./checks";
+import { checkedNumber, typed } from "./checks";
 import { commentOn } from "./comments";
 import { IssuesRequest, authorize, trackingUrlOf, viewerOf } from "./configure";
 import { aboutIssue, authorizeIssue, fileIssue, issueStatus, submitted } from "./issues";
@@ -126,8 +126,8 @@ export function submit(req: Request, res: Response): SubmitReceipt {
 /* What the hook is told of a request for the issue in the route: the
    stored issue, the request and, when `key` is that issue's tracking key,
    the issue's id. A key that is not the issue's changes nothing. */
-function keyed(req: Request, key: unknown): Partial<IssuesRequest> {
-  return { ...aboutIssue(req.params?.number, key), source: IssueSource.Api, request: req };
+function keyed(req: Request, number: number, key: unknown): Partial<IssuesRequest> {
+  return { ...aboutIssue(number, key), source: IssueSource.Api, request: req };
 }
 
 /**
@@ -139,11 +139,14 @@ function keyed(req: Request, key: unknown): Partial<IssuesRequest> {
  * @server
  */
 export function status(req: Request, res: Response): IssueStatusReport {
+  // The route's text is made a number once, before the hook is asked.
+  const number = checkedNumber(req.params?.number);
+
   // A caller who may not read the issue is answered as for a number no
   // issue has.
-  const read = authorizeIssue([CommunityIssuesAction.Read], keyed(req, req.query?.key));
+  const read = authorizeIssue([CommunityIssuesAction.Read], keyed(req, number, req.query?.key));
 
-  return issueStatus(req.params?.number, viewerOf(read));
+  return issueStatus(number, viewerOf(read));
 }
 
 /**
@@ -155,7 +158,8 @@ export function status(req: Request, res: Response): IssueStatusReport {
  * @server
  */
 export function comment(req: Request, res: Response): CommentReceipt {
-  const number = Number(req.params?.number);
+  // The route's text is made a number once, before the hook is asked.
+  const number = checkedNumber(req.params?.number);
   const body = objectBody<CommentBody>(req);
   const hasKey = typeof body.key === "string" && body.key !== "";
 
@@ -164,10 +168,10 @@ export function comment(req: Request, res: Response): CommentReceipt {
   // before the comment's text is checked.
   const about = authorizeIssue(
     hasKey ? [CommunityIssuesAction.Read, CommunityIssuesAction.Comment] : [CommunityIssuesAction.Comment],
-    keyed(req, body.key),
+    keyed(req, number, body.key),
   );
 
-  const added = commentOn(req.params?.number, String(body.body ?? ""), viewerOf(about), {
+  const added = commentOn(number, String(body.body ?? ""), viewerOf(about), {
     source: sourceOf(body.source),
   });
 

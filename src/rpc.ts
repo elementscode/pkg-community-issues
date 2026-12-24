@@ -1,4 +1,5 @@
-import { NotFoundError } from "@elements/app";
+import { NotFoundError, ValidationError } from "@elements/app";
+import { checkedId, checkedNumber, sentId } from "./checks";
 import { aboutComment, editComment, commentOn, issueOfComment, removeComment, restoreComment } from "./comments";
 import { IssuesRequest, authorize, viewerOf } from "./configure";
 import {
@@ -37,6 +38,15 @@ import { IssueView, issueView } from "./view";
 /* What an id no comment has answers. A comment of an issue the person may
    not read answers with the same text. */
 const NO_COMMENT = "No comment has that id.";
+
+/* What an id no label has answers. */
+const NO_LABEL = "No label has that id.";
+
+/* Each function checks the number or the id it was sent once, on its first
+   line, before the hook is asked: a number with checkedNumber and an id
+   with sentId or checkedId. The checked value is the one the hook is asked
+   about and the one written. A value that is not the number or the id is
+   answered as one no row has, and is never converted. */
 
 /** What the new issue form sends. */
 export interface IssueForm {
@@ -146,6 +156,8 @@ export function createIssue(form: IssueForm): SubmittedIssue {
  * @rpc
  */
 export function postComment(number: number, body: string, key: string = ""): IssueView {
+  number = checkedNumber(number);
+
   // The hook is told the stored issue and, when `key` is that issue's
   // tracking key, the issue's id. Read is asked first: the answer is the
   // issue page's view. A key that is not the issue's changes nothing.
@@ -166,6 +178,8 @@ export function postComment(number: number, body: string, key: string = ""): Iss
  * @rpc
  */
 export function saveComment(commentId: string, body: string): IssueView {
+  commentId = sentId(commentId, NO_COMMENT);
+
   const { about, viewer } = allow(CommunityIssuesAction.Comment, aboutComment(commentId), NO_COMMENT);
   const edited = editComment(commentId, body, viewer);
 
@@ -179,6 +193,8 @@ export function saveComment(commentId: string, body: string): IssueView {
  * @rpc
  */
 export function removeCommentById(commentId: string, reason: string = ""): IssueView {
+  commentId = sentId(commentId, NO_COMMENT);
+
   const stored = aboutComment(commentId);
   const { about, viewer } = allow(CommunityIssuesAction.Comment, stored, NO_COMMENT);
   const { comment, issue } = issueOfComment(commentId, viewer);
@@ -198,6 +214,8 @@ export function removeCommentById(commentId: string, reason: string = ""): Issue
  * @rpc
  */
 export function restoreCommentById(commentId: string): IssueView {
+  commentId = sentId(commentId, NO_COMMENT);
+
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutComment(commentId), NO_COMMENT);
   const restored = restoreComment(commentId, viewer);
 
@@ -211,6 +229,8 @@ export function restoreCommentById(commentId: string): IssueView {
  * @rpc
  */
 export function changeStatus(number: number, status: IssueStatus, closeReason: CloseReason | null = null): IssueView {
+  number = checkedNumber(number);
+
   const { stored, userId } = readToChange(number);
   const simple = status === IssueStatus.Closed || status === IssueStatus.Open;
   const action = simple ? ownOrTriage(number, userId, status === IssueStatus.Open) : CommunityIssuesAction.Triage;
@@ -227,9 +247,16 @@ export function changeStatus(number: number, status: IssueStatus, closeReason: C
  * @rpc
  */
 export function saveIssueLabels(number: number, labelIds: string[]): IssueView {
+  number = checkedNumber(number);
+
+  if (!Array.isArray(labelIds)) {
+    throw new ValidationError();
+  }
+
+  const wanted = labelIds.map((id) => checkedId(id, "A label"));
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
-  setLabels(number, labelIds, viewer);
+  setLabels(number, wanted, viewer);
 
   return issueView(number, about);
 }
@@ -240,9 +267,12 @@ export function saveIssueLabels(number: number, labelIds: string[]): IssueView {
  * @rpc
  */
 export function assignIssue(number: number, assigneeUserId: string): IssueView {
+  number = checkedNumber(number);
+
+  const assignee = assigneeUserId === "" || assigneeUserId === null ? null : checkedId(assigneeUserId, "An assignee");
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
-  assign(number, assigneeUserId === "" ? null : assigneeUserId, viewer);
+  assign(number, assignee, viewer);
 
   return issueView(number, about);
 }
@@ -253,6 +283,8 @@ export function assignIssue(number: number, assigneeUserId: string): IssueView {
  * @rpc
  */
 export function changeVisibility(number: number, visibility: IssueVisibility): IssueView {
+  number = checkedNumber(number);
+
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   setVisibility(number, visibility, viewer);
@@ -267,6 +299,8 @@ export function changeVisibility(number: number, visibility: IssueVisibility): I
  * @rpc
  */
 export function saveIssue(number: number, title: string, body: string): IssueView {
+  number = checkedNumber(number);
+
   const { stored, userId } = readToChange(number);
   const { about, viewer } = allowChange(ownOrTriage(number, userId), stored);
 
@@ -281,6 +315,8 @@ export function saveIssue(number: number, title: string, body: string): IssueVie
  * @rpc
  */
 export function removeIssueByNumber(number: number, reason: string = ""): IssueView {
+  number = checkedNumber(number);
+
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   removeIssue(number, reason, viewer);
@@ -294,6 +330,8 @@ export function removeIssueByNumber(number: number, reason: string = ""): IssueV
  * @rpc
  */
 export function restoreIssueByNumber(number: number): IssueView {
+  number = checkedNumber(number);
+
   const { about, viewer } = allow(CommunityIssuesAction.Triage, aboutIssue(number));
 
   restoreIssue(number, viewer);
@@ -307,6 +345,10 @@ export function restoreIssueByNumber(number: number): IssueView {
  * @rpc
  */
 export function saveLabelRow(input: NewLabel): LabelWithCount[] {
+  if (input?.id !== undefined) {
+    sentId(input.id, NO_LABEL);
+  }
+
   authorize(CommunityIssuesAction.Triage);
   saveLabel(input);
 
@@ -319,6 +361,8 @@ export function saveLabelRow(input: NewLabel): LabelWithCount[] {
  * @rpc
  */
 export function deleteLabelRow(labelId: string): LabelWithCount[] {
+  labelId = sentId(labelId, NO_LABEL);
+
   authorize(CommunityIssuesAction.Triage);
   deleteLabel(labelId);
 

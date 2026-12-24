@@ -1,14 +1,30 @@
 import { NotFoundError, ValidationError, isEmailAddress as isOneMailbox } from "@elements/app";
 import { Viewer } from "./models";
 
-const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Whether text has the shape of a row id. Any other text names no row, and
- * is refused before it reaches the database as a malformed id.
+ * Whether a value is a row id as Postgres returns it: text, a UUID in
+ * lowercase with its four dashes. Any other value names no row, and is
+ * refused before it reaches the database: Postgres would read an id in
+ * capitals, in braces or without dashes, and a list holding one id, as
+ * that row's id.
  */
 export function isId(text: unknown): text is string {
   return typeof text === "string" && ID.test(text);
+}
+
+/**
+ * The id of a row an rpc function was sent, checked once before the
+ * authorize hook is asked, or a NotFoundError with `missing`, the text an
+ * id no row has answers.
+ */
+export function sentId(value: unknown, missing: string): string {
+  if (!isId(value)) {
+    throw new NotFoundError(missing);
+  }
+
+  return value;
 }
 
 /** The id, or a ValidationError that says what the id was for. */
@@ -20,13 +36,20 @@ export function checkedId(text: unknown, what: string): string {
   return text;
 }
 
+/* The number of an issue as a route's parameter holds it: digits, the first not a zero. */
+const DIGITS = /^[1-9][0-9]{0,9}$/;
+
 /**
- * The number of an issue from a route param, a query or a JSON body. Text
- * that is not a whole number above zero names no issue, so it throws the
- * same NotFoundError as a number no issue has.
+ * The number of an issue: a whole number above zero, or the text of one as
+ * a route's parameter holds it, digits alone. Any other value names no
+ * issue, so it throws the same NotFoundError as a number no issue has: a
+ * list, an object, and text with a space, a sign, a fraction or another
+ * base are never converted to a number. Each rpc function, route and page
+ * calls it once, before the authorize hook is asked, and passes the number
+ * it returns on.
  */
 export function checkedNumber(value: unknown): number {
-  const number = typeof value === "number" ? value : Number(String(value ?? "").trim() || "x");
+  const number = typeof value === "number" ? value : typeof value === "string" && DIGITS.test(value) ? Number(value) : NaN;
 
   if (!Number.isInteger(number) || number < 1 || number > 2147483647) {
     throw new NotFoundError("No issue has that number.");

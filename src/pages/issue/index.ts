@@ -1,4 +1,5 @@
 import { Request, Response } from "@elements/app";
+import { checkedNumber } from "../../checks";
 import { viewerOf } from "../../configure";
 import { aboutIssue, authorizeIssue } from "../../issues";
 import { listLabels } from "../../labels";
@@ -62,10 +63,12 @@ export interface IssueData {
 export default function load(req: Request, res: Response): IssueData {
   // A person who may not read the issue is answered as for a number no
   // issue has. The hook is told when the address has the issue's key.
-  const about = authorizeIssue([CommunityIssuesAction.Read], aboutIssue(req.params?.number, req.query?.key));
+  // The route's text is made a number once, before the hook is asked.
+  const number = checkedNumber(req.params?.number);
+  const about = authorizeIssue([CommunityIssuesAction.Read], aboutIssue(number, req.query?.key));
   const keyIssueId = about.keyIssueId;
   const viewer = viewerOf(about);
-  const view = issueView(req.params?.number, about);
+  const view = issueView(number, about);
 
   return {
     title: `${view.title} · Issue #${view.number}`,

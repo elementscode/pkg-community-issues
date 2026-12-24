@@ -108,6 +108,51 @@ function entryPoints(): Record<string, Call> {
   return calls;
 }
 
+/* Every line of the rpc table, by its name. */
+function rpcCalls(): Record<string, Call> {
+  const calls: Record<string, Call> = {};
+
+  for (const lines of Object.values(RPCS)) {
+    Object.assign(calls, lines ?? {});
+  }
+
+  return calls;
+}
+
+/*
+ * Values that are not the number of an issue or the id of a comment or a
+ * label, each made from the one a row has. Postgres would read several of
+ * them as the row's own number or id. A route's `:number` is always text,
+ * so the lines of the pages and the routes are called with the texts only.
+ */
+function notTheIds(existing: Ids): Record<string, Ids> {
+  const { number, commentId, labelId } = existing;
+
+  const forms: Record<string, { number: unknown; commentId: unknown; labelId: unknown }> = {
+    "a list holding it": { number: [number], commentId: [commentId], labelId: [labelId] },
+    "an object whose toString returns it": {
+      number: { toString: () => String(number) },
+      commentId: { toString: () => commentId },
+      labelId: { toString: () => labelId },
+    },
+    "a number where an id is": { number: number + 0.5, commentId: 7, labelId: 7 },
+    "it with spaces around it": { number: ` ${number} `, commentId: ` ${commentId} `, labelId: ` ${labelId} ` },
+    "it in other letters": {
+      number: `0x${number.toString(16)}`,
+      commentId: commentId.toUpperCase(),
+      labelId: labelId.toUpperCase(),
+    },
+    "it in braces, and the number with a fraction": { number: `${number}.0`, commentId: `{${commentId}}`, labelId: `{${labelId}}` },
+    "it without dashes, and the number after zeros": {
+      number: `00${number}`,
+      commentId: commentId.replace(/-/g, ""),
+      labelId: labelId.replace(/-/g, ""),
+    },
+  };
+
+  return forms as unknown as Record<string, Ids>;
+}
+
 /* Ada's private issue with a comment of hers, a label, and the ids of rows
    that do not exist. */
 function rows(visibility: IssueVisibility = IssueVisibility.Private) {
@@ -246,6 +291,49 @@ test("one answer for an issue a person may not read and a number no issue has", 
     }
 
     equal(counts(), before);
+  });
+
+  test("a value that is not the number or the id is refused before the hook is asked, and nothing is written", () => {
+    setUp(ADA, {}, OPTIONS);
+
+    const made = rows(IssueVisibility.Public);
+    const before = counts();
+    let asked = 0;
+
+    // Staff, and a hook that allows every action: only the check of the
+    // value refuses.
+    setUp(SAM, {
+      authorize: () => {
+        asked++;
+
+        return true;
+      },
+    }, OPTIONS);
+
+    for (const [what, ids] of Object.entries(notTheIds(made.existing))) {
+      const calls = typeof ids.number === "string" ? entryPoints() : rpcCalls();
+
+      for (const [name, call] of Object.entries(calls)) {
+        assert(throws(() => call(ids)) !== undefined, `${name} refuses ${what}`);
+        equal(asked, 0, `${name}, ${what}: the hook was not asked`);
+      }
+    }
+
+    // The ids an rpc function takes after the number of its issue.
+    const { number, labelId } = made.existing;
+
+    for (const [what, ids] of Object.entries(notTheIds({ number, commentId: ADA, labelId }))) {
+      assert(throws(() => rpc.saveIssueLabels(number, [ids.labelId])) !== undefined, `saveIssueLabels refuses ${what}`);
+      assert(throws(() => rpc.assignIssue(number, ids.commentId)) !== undefined, `assignIssue refuses ${what}`);
+      equal(asked, 0, `${what}: the hook was not asked`);
+    }
+
+    equal(counts(), before);
+
+    // The same calls with the number and the ids themselves are taken.
+    equal(rpc.saveIssueLabels(number, [labelId]).labels.map((each) => each.id), [labelId]);
+    equal(rpc.assignIssue(number, SAM).number, number);
+    assert(asked > 0, "the hook was asked");
   });
 
   test("a search for the words of a private issue answers another customer as a search that finds nothing", () => {

@@ -463,9 +463,10 @@ test("authorize", () => {
       equal([about.issueNumber, about.issue, about.comment], [undefined, undefined, undefined]);
     }
 
-    // Read and the action for each of the three rpc calls, and Read for
-    // the page.
-    equal(told.length, 7);
+    // Read and the action for each of the two rpc calls with a number and
+    // an id a row could have. Text that is not an id and text that is not
+    // a number are refused before the hook is asked.
+    equal(told.length, 4);
   });
 
   test("a hook that allows a change and not Read refuses the rpc function before it writes or answers with the issue", () => {
