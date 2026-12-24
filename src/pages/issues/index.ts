@@ -43,6 +43,13 @@ export interface IssuesLinks {
    * no labels page, and the page then draws no link to it.
    */
   labels: string | null;
+
+  /**
+   * The app's sign-in page. A visitor who is not signed in and may not
+   * submit is shown a button to it. null when the app has no sign-in page,
+   * and the page then draws no button.
+   */
+  signIn: string | null;
 }
 
 /**

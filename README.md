@@ -87,6 +87,7 @@ import { Issues } from "@elements/community-issues/pages/issues/template";
         newIssue: "/issues/new",
         myIssues: null,
         labels: null,
+        signIn: null,
       }}
     />
   </body>
@@ -351,6 +352,7 @@ not have, and the template then draws no link to that page.
 | | `newIssue: string` | The new issue page. |
 | | `myIssues: string \| null` | The My issues page. A signed-in person is shown the link. |
 | | `labels: string \| null` | The labels page. Only staff are shown the link. |
+| | `signIn: string \| null` | The app's sign-in page. A visitor who is not signed in and may not submit is shown a button to it. With `null` the page draws no button. |
 | `IssueLinks` | `issues: string` | The issues page, for the link back. |
 | | `labels: string \| null` | The labels page. Only staff are shown the link. |
 | | `signIn: string \| null` | The app's sign-in page. With `null` a signed-out visitor reads "Sign in" as text. |

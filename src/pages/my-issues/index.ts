@@ -92,7 +92,7 @@ export default function load(req: Request, res: Response): MyIssuesData {
   }
 
   return {
-    title: "My issues",
+    title: "My Issues",
     signedIn: about.userId !== null,
     open,
     closed,

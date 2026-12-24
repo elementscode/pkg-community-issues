@@ -199,7 +199,7 @@ async function onDelete(shown: Shown, form: LabelForm, asking: Asking, e: MouseE
   <div class="community-issues-page">
     <PageHeader
       title={data.title}
-      description="Labels sort issues by kind or by area. Each takes its color from the app's theme."
+      description="Labels sort issues by kind or by area."
       backHref={links.issues}
       backText="Issues"
     />

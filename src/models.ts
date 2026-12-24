@@ -476,7 +476,7 @@ export function closeReasonName(reason: CloseReason): string {
 export function sourceName(source: IssueSource): string {
   switch (source) {
     case IssueSource.Web:
-      return "Web";
+      return "Website";
 
     case IssueSource.Api:
       return "API";

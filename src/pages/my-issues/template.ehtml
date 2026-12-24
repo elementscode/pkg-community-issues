@@ -62,7 +62,7 @@ function mineQuery(page: number, closedPage: number): string {
       </section>
 
       <section e:if={data.closed.total > 0} id="community-issues-mine-closed" class="community-issues-mine-list">
-        <h2 class="community-issues-mine-title">Resolved and closed <span class="community-issues-count">{data.closed.total}</span></h2>
+        <h2 class="community-issues-mine-title">Resolved and Closed <span class="community-issues-count">{data.closed.total}</span></h2>
         <IssueList rows={data.closed.rows} issue={links.issue} updated />
 
         <Pagination

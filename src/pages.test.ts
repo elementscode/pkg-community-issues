@@ -219,6 +219,7 @@ test("pages", () => {
         newIssue: "/account/help/ask",
         myIssues: "/account/help",
         labels: "/account/help",
+        signIn: null,
       },
     }).toHtml());
 
@@ -311,7 +312,7 @@ test("pages", () => {
     equal(view.assignee, { name: "Sam Reyes", avatarUrl: "", badge: "Staff" });
     equal(view.labels.map((one) => one.name), ["bug"]);
     equal(view.commentCount, 2);
-    equal(view.sourceName, "Web");
+    equal(view.sourceName, "Website");
     equal([view.canComment, view.canTriage, view.canEdit, view.canClose], [true, false, true, true]);
     equal([data.labels, data.assignees], [[], []]);
 
@@ -339,7 +340,7 @@ test("pages", () => {
     assert(links(page).includes("/forum/thread"), "a mention links to the address the app recorded");
     assert(page.includes("Add a comment"), "a person who may comment sees the box");
     assert(page.includes("Close issue"), "the submitter may close the issue");
-    assert(!page.includes("Reason when closed"), "only staff see the status control");
+    assert(!page.includes("Close as"), "only staff see the status control");
     assert(!page.includes("Remove issue"), "only staff may remove the issue");
     equal(links(page), ["/desk/all", "/forum/thread"]);
     linksComeFrom(page, ["/desk/all", "/forum/thread"]);
@@ -362,7 +363,7 @@ test("pages", () => {
 
     const page = clean(new Issue({ data: staff, links: ISSUE_LINKS }).toHtml());
 
-    assert(page.includes("Reason when closed"), "staff see the status control");
+    assert(page.includes("Close as"), "staff see the status control");
     assert(page.includes("Remove issue"), "staff may remove the issue");
     assert(page.includes("Manage labels"), "staff see the link to the labels");
     equal(links(page), ["/desk/all", "/desk/tags"]);
@@ -528,11 +529,11 @@ test("pages", () => {
 
     const data = newIssueLoad(request(), RESPONSE);
 
-    equal(data, { title: "New issue", signedIn: true, visibility: IssueVisibility.Private });
+    equal(data, { title: "New Issue", signedIn: true, visibility: IssueVisibility.Private });
 
     const page = clean(new NewIssue({ data, links: NEW_ISSUE_LINKS }).toHtml());
 
-    assert(/<h1[^>]*>New issue<\/h1>/.test(page), "the page has its heading");
+    assert(/<h1[^>]*>New Issue<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Submit issue"), "the form has its button");
     assert(!page.includes("Your email"), "a signed-in person is not asked for an email");
     equal(links(page), ["/desk/all", "/desk/all"], "the link back and Cancel are the app's issues page");
@@ -559,7 +560,7 @@ test("pages", () => {
 
     const data = myIssuesLoad(request(), RESPONSE);
 
-    equal(data.title, "My issues");
+    equal(data.title, "My Issues");
     equal(data.open.rows.map((row) => [row.number, row.statusName, row.isPrivate]), [
       [secret.number, "Waiting on customer", true],
       [open.number, "Open", false],
@@ -569,12 +570,12 @@ test("pages", () => {
 
     const page = clean(new MyIssues({ data, links: MY_ISSUES_LINKS }).toHtml());
 
-    assert(/<h1[^>]*>My issues<\/h1>/.test(page), "the page has its heading");
+    assert(/<h1[^>]*>My Issues<\/h1>/.test(page), "the page has its heading");
     assert(page.includes("Refund for order 1042"), "a private issue of one's own is listed");
     assert(page.includes("Waiting on customer"), "a row has its status");
     assert(page.includes("updated just now"), "a row says when it last changed");
     assert(!page.includes("Someone else"), "another person's issue is not listed");
-    assert(page.includes("Resolved and closed"), "the finished issues have their own list");
+    assert(page.includes("Resolved and Closed"), "the finished issues have their own list");
 
     equal(links(page), [
       "/desk/all",

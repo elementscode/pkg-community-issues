@@ -64,6 +64,22 @@ test("links an app does not have", () => {
     assert(!withNeither.includes("href=''") && !withNeither.includes("href=\"\""), "no link is empty");
   });
 
+  test("the issues page sends a visitor who may not submit to the app's sign-in page, when it has one", () => {
+    setUp(SAM);
+    issue();
+
+    const data = { ...issuesLoad(request(), RESPONSE), signedIn: false, canCreate: false };
+    const asked = clean(new Issues({ data, links: ISSUES_LINKS }).toHtml());
+    const silent = clean(new Issues({ data, links: { ...ISSUES_LINKS, signIn: null } }).toHtml());
+    const member = clean(new Issues({ data: { ...data, signedIn: true }, links: ISSUES_LINKS }).toHtml());
+
+    assert(links(asked).includes("/desk/enter"), "a visitor is shown the sign-in page");
+    assert(asked.includes("Sign in to report an issue"), "the button says what signing in is for");
+    assert(!links(asked).includes("/desk/file"), "a visitor who may not submit has no New issue link");
+    assert(!silent.includes("Sign in to report an issue"), "null draws no sign-in button");
+    assert(!links(member).includes("/desk/enter"), "a signed-in person is not asked to sign in");
+  });
+
   test("the issue page draws Manage labels only for an address", () => {
     setUp(SAM);
 

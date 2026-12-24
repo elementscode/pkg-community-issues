@@ -41,6 +41,7 @@ export const ISSUES_LINKS: IssuesLinks = {
   newIssue: "/desk/file",
   myIssues: "/desk/own",
   labels: "/desk/tags",
+  signIn: "/desk/enter",
 };
 
 export const ISSUE_LINKS: IssueLinks = {

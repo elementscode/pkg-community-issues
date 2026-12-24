@@ -42,7 +42,7 @@ export default function load(req: Request, res: Response): NewIssueData {
   const options = issuesOptions();
 
   return {
-    title: "New issue",
+    title: "New Issue",
     signedIn: about.userId !== null,
     visibility: options.defaultVisibility,
   };

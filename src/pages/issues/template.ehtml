@@ -1,7 +1,6 @@
 import "./style.css";
 import type { IssuesData, IssuesFilter, IssuesLinks } from "./index";
 import { Button, ButtonLink } from "@elements/ui/button";
-import { Field } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
 import { NativeSelect } from "@elements/ui/native-select";
 import { PageHeader } from "@elements/ui/page-header";
@@ -77,13 +76,13 @@ function labelChoices(data: IssuesData): Choice[] {
 }
 
 function assigneeChoices(data: IssuesData): Choice[] {
-  return [{ value: "", label: "Anyone" }, { value: "me", label: "Me" }].concat(
+  return [{ value: "", label: "Any assignee" }, { value: "me", label: "Assigned to me" }].concat(
     data.assignees.map((user) => ({ value: user.id, label: user.name })),
   );
 }
 
 function authorChoices(): Choice[] {
-  return [{ value: "", label: "Anyone" }, { value: "me", label: "Me" }];
+  return [{ value: "", label: "Submitted by anyone" }, { value: "me", label: "Submitted by me" }];
 }
 
 function isFiltered(filter: IssuesFilter): boolean {
@@ -96,6 +95,16 @@ function emptyText(data: IssuesData): string {
   }
 
   return data.filter.state === "closed" ? "No issues are closed yet." : "No issues are open.";
+}
+
+/* What the page says of itself under its heading: to staff what the list
+   is, and to everyone else what the page is for. */
+function lede(data: IssuesData): string {
+  if (data.canTriage) {
+    return "Every issue people submitted, the last active first.";
+  }
+
+  return "Report a problem, ask for help, and follow each issue to its answer.";
 }
 
 /* Submits the filter form when a select changes, so the list opens with
@@ -120,11 +129,19 @@ function onChoose(e: Event): void {
   <div class="community-issues-page">
     <PageHeader
       title={data.title}
-      description="Report a problem, ask for help, and follow each issue to its answer."
+      description={lede(data)}
     >
       <ButtonLink e:if={data.signedIn && links.myIssues !== null} slot="actions" href={links.myIssues} variant="ghost">My issues</ButtonLink>
       <ButtonLink e:if={data.canTriage && links.labels !== null} slot="actions" href={links.labels} variant="ghost">Labels</ButtonLink>
       <ButtonLink e:if={data.canCreate} slot="actions" href={links.newIssue} variant="primary">New issue</ButtonLink>
+      <ButtonLink
+        e:if={!data.canCreate && !data.signedIn && links.signIn !== null}
+        slot="actions"
+        href={links.signIn ?? ""}
+        variant="primary"
+      >
+        Sign in to report an issue
+      </ButtonLink>
     </PageHeader>
 
     <ToolbarForm
@@ -144,29 +161,46 @@ function onChoose(e: Event): void {
 
       <input e:if={data.filter.state === "closed"} type="hidden" name="state" value="closed" />
 
-      <Field label="Label" reserveError={false}>
-        <NativeSelect name="label" value={pending.label} options={labelChoices(data)} onchange={onChoose} />
-      </Field>
+      <NativeSelect
+        name="label"
+        value={pending.label}
+        options={labelChoices(data)}
+        aria-label="Label"
+        onchange={onChoose}
+      />
 
-      <Field e:if={data.canTriage} label="Assignee" reserveError={false}>
-        <NativeSelect
-          name="assignee"
-          value={pending.assignee}
-          options={assigneeChoices(data)}
-          onchange={onChoose}
-        />
-      </Field>
+      <NativeSelect
+        e:if={data.canTriage}
+        name="assignee"
+        value={pending.assignee}
+        options={assigneeChoices(data)}
+        aria-label="Assignee"
+        onchange={onChoose}
+      />
 
-      <Field e:if={data.signedIn} label="Submitted by" reserveError={false}>
-        <NativeSelect name="author" value={pending.author} options={authorChoices()} onchange={onChoose} />
-      </Field>
+      <NativeSelect
+        e:if={data.signedIn}
+        name="author"
+        value={pending.author}
+        options={authorChoices()}
+        aria-label="Submitted by"
+        onchange={onChoose}
+      />
 
-      <Button slot="actions" type="submit">Search</Button>
+      <Button slot="actions" type="submit" class="sr-only">Search</Button>
+      <a
+        e:if={isFiltered(data.filter)}
+        slot="actions"
+        class="community-issues-clear"
+        href={listHref({ state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
+      >
+        Clear filters
+      </a>
     </ToolbarForm>
 
     <Tabs value={data.filter.state}>
       <div class="community-issues-tabs">
-        <TabsList label="State">
+        <TabsList label="State" class="community-issues-tab-line">
           <TabsTriggerLink value="open" href={listHref({ ...data.filter, state: "open" })}>
             Open <span class="community-issues-count">{data.counts.open}</span>
           </TabsTriggerLink>
@@ -174,14 +208,6 @@ function onChoose(e: Event): void {
             Closed <span class="community-issues-count">{data.counts.closed}</span>
           </TabsTriggerLink>
         </TabsList>
-
-        <a
-          e:if={isFiltered(data.filter)}
-          class="community-issues-clear"
-          href={listHref({ state: data.filter.state, label: "", assignee: "", author: "", q: "" })}
-        >
-          Clear filters
-        </a>
       </div>
     </Tabs>
 

@@ -8,16 +8,26 @@
   }
 
   /* A click anywhere on a row opens the issue: the title link's ::after
-     covers the row. */
+     covers the row. The row reaches a little past the text on both sides,
+     so its hover color has room while the title keeps the heading's left
+     edge. */
   .community-issues-row {
     position: relative;
     margin: 0 calc(-1 * var(--space-3));
     padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--rule-soft);
     border-radius: var(--radius-sm);
   }
 
-  .community-issues-row:last-child {
+  /* The hairline between two rows is as wide as the column, and not as
+     wide as the row's hover color. */
+  .community-issues-row::before {
+    content: "";
+    position: absolute;
+    inset: auto var(--space-3) 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .community-issues-row:last-child::before {
     border-bottom: 0;
   }
 

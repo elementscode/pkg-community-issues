@@ -418,7 +418,7 @@ function hasLabel(view: IssueView, labelId: string): boolean {
             />
           </Field>
 
-          <Field label="Reason when closed" reserveError={false}>
+          <Field label="Close as" reserveError={false}>
             <NativeSelect name="closeReason" value={state.closeReason} options={REASON_CHOICES} block />
           </Field>
 
@@ -453,11 +453,10 @@ function hasLabel(view: IssueView, labelId: string): boolean {
           <DetailItem
             e:if={!shown.view.canTriage || data.assignees.length === 0}
             label="Assignee"
-            value={shown.view.assignee ? shown.view.assignee.name : null}
-            unknownLabel="Nobody yet"
+            value={shown.view.assignee ? shown.view.assignee.name : "Nobody"}
           />
           <DetailItem label="Submitted by" value={shown.view.submitter.name} />
-          <DetailItem label="Received by" value={shown.view.sourceName} />
+          <DetailItem label="Submitted through" value={shown.view.sourceName} />
           <DetailItem label="Last update" value={shown.view.updatedAgo} />
         </DetailList>
 
