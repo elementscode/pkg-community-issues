@@ -17,7 +17,12 @@ export enum CommunityIssuesAction {
   Triage,
 }
 
-/** Where an issue stands. The values are the labels of communityIssues.issueStatus. */
+/**
+ * Where an issue stands. The values are the ones the check constraint
+ * issuesStatusCheck allows in communityIssues.issues.status, and
+ * eventsFromStatusCheck and eventsToStatusCheck in an event's two statuses,
+ * and a test compares the lists.
+ */
 export enum IssueStatus {
   /** Waiting for staff. */
   Open = "open",
@@ -43,7 +48,12 @@ export const ISSUE_STATUSES: IssueStatus[] = [
   IssueStatus.Closed,
 ];
 
-/** Why an issue was closed. The values are the labels of communityIssues.closeReason. */
+/**
+ * Why an issue was closed. The values are the ones the check constraints
+ * issuesCloseReasonCheck and eventsCloseReasonCheck allow in closeReason of
+ * communityIssues.issues and communityIssues.events, and a test compares
+ * the lists.
+ */
 export enum CloseReason {
   Completed = "completed",
   NotPlanned = "notPlanned",
@@ -56,7 +66,11 @@ export const CLOSE_REASONS: CloseReason[] = [
   CloseReason.Duplicate,
 ];
 
-/** Who can read an issue. The values are the labels of communityIssues.issueVisibility. */
+/**
+ * Who can read an issue. The values are the ones the check constraint
+ * issuesVisibilityCheck allows in communityIssues.issues.visibility, and a
+ * test compares the two lists.
+ */
 export enum IssueVisibility {
   /** Everyone the app lets read issues. */
   Public = "public",
@@ -67,7 +81,12 @@ export enum IssueVisibility {
 
 export const ISSUE_VISIBILITIES: IssueVisibility[] = [IssueVisibility.Public, IssueVisibility.Private];
 
-/** How an issue or a comment arrived. The values are the labels of communityIssues.issueSource. */
+/**
+ * How an issue or a comment arrived. The values are the ones the check
+ * constraints issuesSourceCheck and commentsSourceCheck allow in source of
+ * communityIssues.issues and communityIssues.comments, and a test compares
+ * the lists.
+ */
 export enum IssueSource {
   Web = "web",
   Api = "api",
@@ -85,7 +104,8 @@ export const ISSUE_SOURCES: IssueSource[] = [
 /**
  * The color of a label. Each value is the name of an @elements/ui badge
  * variant, so a label takes its color from the app's theme. The values are
- * the labels of communityIssues.labelColor.
+ * the ones the check constraint labelsColorCheck allows in
+ * communityIssues.labels.color, and a test compares the two lists.
  */
 export enum LabelColor {
   Neutral = "neutral",
@@ -105,7 +125,11 @@ export const LABEL_COLORS: LabelColor[] = [
   LabelColor.Accent,
 ];
 
-/** What an event records. The values are the labels of communityIssues.eventKind. */
+/**
+ * What an event records. The values are the ones the check constraint
+ * eventsKindCheck allows in communityIssues.events.kind, and a test compares
+ * the two lists.
+ */
 export enum EventKind {
   StatusChanged = "statusChanged",
   LabelAdded = "labelAdded",

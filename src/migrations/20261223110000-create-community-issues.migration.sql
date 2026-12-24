@@ -18,84 +18,6 @@
 
 create schema if not exists communityIssues;
 
--- open is waiting for staff. inProgress is being worked on.
--- waitingOnCustomer is waiting for an answer from the submitter. resolved is
--- answered or fixed. closed is finished, and has a closeReason.
-do $$
-begin
-  create type communityIssues.issueStatus as enum (
-    'open',
-    'inProgress',
-    'waitingOnCustomer',
-    'resolved',
-    'closed'
-  );
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- Why an issue was closed.
-do $$
-begin
-  create type communityIssues.closeReason as enum ('completed', 'notPlanned', 'duplicate');
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- public is readable by everyone the app lets read issues. private is
--- readable by its submitter and by staff only.
-do $$
-begin
-  create type communityIssues.issueVisibility as enum ('public', 'private');
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- How an issue or a comment arrived: typed into a page, posted to the JSON
--- routes by another system, read from an email, or filed by an agent.
-do $$
-begin
-  create type communityIssues.issueSource as enum ('web', 'api', 'email', 'agent');
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- The color of a label, as the name of an @elements/ui badge variant.
-do $$
-begin
-  create type communityIssues.labelColor as enum (
-    'neutral',
-    'info',
-    'success',
-    'warning',
-    'danger',
-    'accent'
-  );
-exception
-  when duplicate_object then null;
-end;
-$$;
-
--- What an event records.
-do $$
-begin
-  create type communityIssues.eventKind as enum (
-    'statusChanged',
-    'labelAdded',
-    'labelRemoved',
-    'assigned',
-    'unassigned',
-    'mentionedIn'
-  );
-exception
-  when duplicate_object then null;
-end;
-$$;
-
 create or replace function communityIssues.touchUpdatedAt()
 returns trigger
 language plpgsql
@@ -118,15 +40,40 @@ create table if not exists communityIssues.issues (
 
   -- Markdown, stored as typed. It is rendered when a page shows it.
   body text not null,
-  status communityIssues.issueStatus not null default 'open',
-  closeReason communityIssues.closeReason,
+
+  -- open is waiting for staff. inProgress is being worked on.
+  -- waitingOnCustomer is waiting for an answer from the submitter. resolved
+  -- is answered or fixed. closed is finished, and has a closeReason. The
+  -- list is the values of IssueStatus in src/models.ts.
+  status text not null default 'open' constraint issuesStatusCheck check (
+    status in ('open', 'inProgress', 'waitingOnCustomer', 'resolved', 'closed')
+  ),
+
+  -- Why an issue was closed. The list is the values of CloseReason in
+  -- src/models.ts.
+  closeReason text constraint issuesCloseReasonCheck check (
+    closeReason in ('completed', 'notPlanned', 'duplicate')
+  ),
+
   closedAt timestamptz,
 
   -- The user who closed it. Null when it was closed with no signed-in user,
   -- as the JSON routes can.
   closedByUserId uuid,
-  visibility communityIssues.issueVisibility not null,
-  source communityIssues.issueSource not null default 'web',
+
+  -- public is readable by everyone the app lets read issues. private is
+  -- readable by its submitter and by staff only. The list is the values of
+  -- IssueVisibility in src/models.ts.
+  visibility text not null constraint issuesVisibilityCheck check (
+    visibility in ('public', 'private')
+  ),
+
+  -- How the issue arrived: typed into a page, posted to the JSON routes by
+  -- another system, read from an email, or filed by an agent. The list is
+  -- the values of IssueSource in src/models.ts.
+  source text not null default 'web' constraint issuesSourceCheck check (
+    source in ('web', 'api', 'email', 'agent')
+  ),
 
   -- Who submitted it. A signed-in person is a userId. Anyone else is an
   -- email address, with a name when one was given.
@@ -202,7 +149,13 @@ create table if not exists communityIssues.labels (
   updatedAt timestamptz not null default now(),
 
   name text not null,
-  color communityIssues.labelColor not null default 'neutral',
+
+  -- The color of a label, as the name of an @elements/ui badge variant. The
+  -- list is the values of LabelColor in src/models.ts.
+  color text not null default 'neutral' constraint labelsColorCheck check (
+    color in ('neutral', 'info', 'success', 'warning', 'danger', 'accent')
+  ),
+
   description text,
 
   constraint labelsNameGiven check (btrim(name) <> '' and name = btrim(name)),
@@ -249,7 +202,13 @@ create table if not exists communityIssues.comments (
 
   -- Markdown, stored as typed.
   body text not null,
-  source communityIssues.issueSource not null default 'web',
+
+  -- How the comment arrived, as on an issue. The list is the values of
+  -- IssueSource in src/models.ts.
+  source text not null default 'web' constraint commentsSourceCheck check (
+    source in ('web', 'api', 'email', 'agent')
+  ),
+
   editedAt timestamptz,
 
   -- A removed comment keeps its place in the issue and shows as removed.
@@ -284,17 +243,31 @@ create table if not exists communityIssues.events (
 
   -- An event is part of its issue.
   issueId uuid not null references communityIssues.issues (id) on delete cascade,
-  kind communityIssues.eventKind not null,
+
+  -- What the event records. The list is the values of EventKind in
+  -- src/models.ts.
+  kind text not null constraint eventsKindCheck check (
+    kind in ('statusChanged', 'labelAdded', 'labelRemoved', 'assigned', 'unassigned', 'mentionedIn')
+  ),
 
   -- The user who made the change. Null when no signed-in user did, as a
   -- change through the JSON routes.
   actorUserId uuid,
 
   -- statusChanged: the status before and after, and the reason when the new
-  -- status is closed.
-  fromStatus communityIssues.issueStatus,
-  toStatus communityIssues.issueStatus,
-  closeReason communityIssues.closeReason,
+  -- status is closed. The two lists are the values of IssueStatus and of
+  -- CloseReason in src/models.ts.
+  fromStatus text constraint eventsFromStatusCheck check (
+    fromStatus in ('open', 'inProgress', 'waitingOnCustomer', 'resolved', 'closed')
+  ),
+
+  toStatus text constraint eventsToStatusCheck check (
+    toStatus in ('open', 'inProgress', 'waitingOnCustomer', 'resolved', 'closed')
+  ),
+
+  closeReason text constraint eventsCloseReasonCheck check (
+    closeReason in ('completed', 'notPlanned', 'duplicate')
+  ),
 
   -- labelAdded and labelRemoved: the label. The event is part of the label's
   -- history, so deleting the label deletes the event.

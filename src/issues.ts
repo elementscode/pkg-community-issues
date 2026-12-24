@@ -257,7 +257,7 @@ function stateSql(filter: IssueFilter): Sql {
       throw new ValidationError("That is not a status of an issue.");
     }
 
-    filters.push(sql`i.status = ${filter.status}::communityIssues.issueStatus`);
+    filters.push(sql`i.status = ${filter.status}`);
   }
 
   return sql.join(filters, sql` and `);
@@ -382,8 +382,8 @@ export function openIssue(input: NewIssue): Issue {
       ) values (
         ${added.title},
         ${added.body},
-        ${added.visibility}::communityIssues.issueVisibility,
-        ${added.source}::communityIssues.issueSource,
+        ${added.visibility},
+        ${added.source},
         ${added.submitterUserId},
         ${added.submitterName},
         ${added.submitterEmail},
@@ -529,11 +529,11 @@ export function addEvent(issueId: string, kind: EventKind, actorUserId: string |
       mentionUrl
     ) values (
       ${issueId},
-      ${kind}::communityIssues.eventKind,
+      ${kind},
       ${actorUserId},
-      ${fields.fromStatus ?? null}::communityIssues.issueStatus,
-      ${fields.toStatus ?? null}::communityIssues.issueStatus,
-      ${fields.closeReason ?? null}::communityIssues.closeReason,
+      ${fields.fromStatus ?? null},
+      ${fields.toStatus ?? null},
+      ${fields.closeReason ?? null},
       ${fields.labelId ?? null},
       ${fields.assigneeUserId ?? null},
       ${fields.mentionTitle ?? null},
@@ -598,8 +598,8 @@ export function setStatus(
     db.query`
       update communityIssues.issues
       set
-        status = ${status}::communityIssues.issueStatus,
-        closeReason = ${reason}::communityIssues.closeReason,
+        status = ${status},
+        closeReason = ${reason},
         closedAt = ${closing ? sql`now()` : sql`null`},
         closedByUserId = ${closing ? who.userId : null}
       where id = ${stored.id}
@@ -746,7 +746,7 @@ export function setVisibility(number: number | string, visibility: IssueVisibili
 
     db.query`
       update communityIssues.issues
-      set visibility = ${visibility}::communityIssues.issueVisibility
+      set visibility = ${visibility}
       where id = ${stored.id}
     `;
 

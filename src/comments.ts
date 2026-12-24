@@ -124,7 +124,7 @@ export function commentOn(number: number | string, body: string, viewer: Viewer,
         ${who.userId === null ? typed(by.name) : null},
         ${email},
         ${text},
-        ${source}::communityIssues.issueSource
+        ${source}
       )
       returning ${commentColumns()}
     `.firstOrThrow();

@@ -68,7 +68,7 @@ export function saveLabel(input: NewLabel): Label {
           description
         ) values (
           ${name},
-          ${color}::communityIssues.labelColor,
+          ${color},
           ${description}
         )
         returning
@@ -89,7 +89,7 @@ export function saveLabel(input: NewLabel): Label {
       update communityIssues.labels
       set
         name = ${name},
-        color = ${color}::communityIssues.labelColor,
+        color = ${color},
         description = ${description}
       where id = ${input.id}
       returning

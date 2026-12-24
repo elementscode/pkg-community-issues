@@ -364,16 +364,16 @@ with no foreign key. `body` is Markdown.
 | `labels` | `id`, `name`, `color`, `description` | `lower(name)` is unique. |
 | `issueLabels` | `issueId`, `labelId` | Primary key `(issueId, labelId)`. Both reference their table with `on delete cascade`. |
 
-## Enums
+## Values
 
-| Postgres type | TypeScript enum | Values |
+| Column | TypeScript enum | Values |
 |---|---|---|
-| `issueStatus` | `IssueStatus` | `open`, `inProgress`, `waitingOnCustomer`, `resolved`, `closed` |
-| `closeReason` | `CloseReason` | `completed`, `notPlanned`, `duplicate` |
-| `issueVisibility` | `IssueVisibility` | `public`, `private` |
-| `issueSource` | `IssueSource` | `web`, `api`, `email`, `agent` |
-| `labelColor` | `LabelColor` | `neutral`, `info`, `success`, `warning`, `danger`, `accent` |
-| `eventKind` | `EventKind` | `statusChanged`, `labelAdded`, `labelRemoved`, `assigned`, `unassigned`, `mentionedIn` |
+| `issues.status`, `events.fromStatus`, `events.toStatus` | `IssueStatus` | `open`, `inProgress`, `waitingOnCustomer`, `resolved`, `closed` |
+| `issues.closeReason`, `events.closeReason` | `CloseReason` | `completed`, `notPlanned`, `duplicate` |
+| `issues.visibility` | `IssueVisibility` | `public`, `private` |
+| `issues.source`, `comments.source` | `IssueSource` | `web`, `api`, `email`, `agent` |
+| `labels.color` | `LabelColor` | `neutral`, `info`, `success`, `warning`, `danger`, `accent` |
+| `events.kind` | `EventKind` | `statusChanged`, `labelAdded`, `labelRemoved`, `assigned`, `unassigned`, `mentionedIn` |
 
 A close takes a reason. A comment by the submitter on an issue that is
 `waitingOnCustomer` sets it to `open`. A label color is the name of an
