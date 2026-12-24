@@ -1,17 +1,16 @@
 @layer reset, tokens, base, components, templates, utilities, overrides;
 
 @layer templates {
-  /* Every page of the package is laid out in one box, as wide as the page
-     of one issue needs: a column of 820px and the issue's details beside
-     it. A list page fills only the column, so the column is at one place
-     on every page and opening an issue moves nothing sideways. */
+  /* Every page of the package is one box in the middle of the page. The
+     page of one issue is as wide as a column of 820px and the issue's
+     details beside it. A list page is the column alone. */
   .community-issues-page {
     width: 100%;
     max-width: calc(820px + 17rem);
     margin: 0 auto;
   }
 
-  .community-issues-page:not(.is-wide) > * {
+  .community-issues-page:not(.is-wide) {
     max-width: 820px;
   }
 
