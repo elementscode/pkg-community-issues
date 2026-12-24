@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "@elements/app";
+import { NotFoundError, ValidationError, isEmailAddress as isOneMailbox } from "@elements/app";
 import { Viewer } from "./models";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,12 +60,13 @@ const NOT_IN_A_MAILBOX = ",;<>\"()\\";
  * that address and no other. The length is checked first and each
  * character is read once.
  *
- * This is the package's one check of an address. `@elements/app` exports
- * `isEmailAddress` with the same rule from the version after the one this
- * package installs, and this function's body is then a call to it.
+ * This is the package's one check of an address. `isEmailAddress` of
+ * `@elements/app` decides that the text is one mailbox. It allows a name
+ * with the address, as in "Lee <lee@example.com>", and a submitter's email
+ * is the address alone, so the characters are checked here as well.
  */
 export function isEmailAddress(email: string): boolean {
-  if (email.length > EMAIL_MAX) {
+  if (email.length > EMAIL_MAX || !isOneMailbox(email)) {
     return false;
   }
 
