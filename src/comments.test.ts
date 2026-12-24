@@ -1,7 +1,7 @@
 import { ForbiddenError, NotFoundError, ValidationError, test, assert, equal, throws, db } from "@elements/app";
 import { commentOn, editComment, listComments, removeComment, restoreComment } from "./comments";
 import { findIssue, listEvents, listIssues, setStatus } from "./issues";
-import { Comment, Issue, IssueSource, IssueStatus } from "./models";
+import { Comment, Issue, IssueSource, IssueStatus, IssueVisibility, Viewer } from "./models";
 import { ADA, ADA_VIEWER, BEN, BEN_VIEWER, NOBODY, NO_ID, SAM, STAFF, issue, setUp } from "./test-data";
 
 test("comments", () => {
@@ -181,6 +181,35 @@ test("comments", () => {
     const removed = removeComment(added.id, null, BEN_VIEWER);
 
     equal([removed.removedByUserId, removed.removedReason, removed.body], [BEN, null, ""]);
+  });
+
+  test("a comment a trusted caller adds for an address shows that address and its source, and gives the caller none of the submitter's rights", () => {
+    setUp(null);
+
+    const byEmail = issue("By email", {
+      visibility: IssueVisibility.Private,
+      submitterUserId: null,
+      submitterName: "Lee Wong",
+      submitterEmail: "lee@example.com",
+    });
+
+    setStatus(byEmail.number, IssueStatus.WaitingOnCustomer, STAFF);
+
+    // The app's own code, which reads every issue, files a reply it
+    // received for the submitter's address.
+    const trusted: Viewer = { userId: null, staff: true };
+    const added = commentOn(byEmail.number, "Here it is.", trusted, { name: "Lee Wong", email: "Lee@Example.com", source: IssueSource.Email });
+    const stored = findIssue(byEmail.number, STAFF);
+
+    equal([added.authorUserId, added.authorName, added.authorEmail, added.source], [null, "Lee Wong", "lee@example.com", IssueSource.Email]);
+    equal([stored.status, stored.submitterEmail], [IssueStatus.WaitingOnCustomer, "lee@example.com"]);
+
+    // The same address from a caller who is not trusted reads nothing of
+    // the private issue and writes nothing to it.
+    assert(throws(() => commentOn(byEmail.number, "Let me in.", NOBODY, { email: "lee@example.com" })) instanceof NotFoundError);
+    assert(throws(() => editComment(added.id, "Changed.", NOBODY)) instanceof NotFoundError);
+    assert(throws(() => setStatus(byEmail.number, IssueStatus.Closed, NOBODY)) instanceof NotFoundError);
+    equal(listComments(byEmail.number, STAFF).map((one) => one.body), ["Here it is."]);
   });
 
   test("the author of a comment staff removed does not replace who removed it or why", () => {
