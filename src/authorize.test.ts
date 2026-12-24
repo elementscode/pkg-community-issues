@@ -96,6 +96,10 @@ function guarded(made: Rows): Record<CommunityIssuesAction, Calls> {
       "POST /issues/:number/comments": () => commentRoute(request(number(made.own), {}, { body: "From the API." }), response()),
     },
 
+    // Ada is signed in, so no function here asks for it. The tests of the
+    // JSON routes cover a caller with no user.
+    [CommunityIssuesAction.SubmitForOthers]: {},
+
     [CommunityIssuesAction.Triage]: {
       "labels load": () => labelsLoad(request(), RESPONSE),
       "changeStatus to in progress": () => changeStatus(made.own.number, IssueStatus.InProgress),

@@ -1,9 +1,10 @@
-import { NotFoundError, ValidationError, test, assert, equal, throws } from "@elements/app";
+import { ForbiddenError, NotFoundError, ValidationError, test, assert, equal, throws } from "@elements/app";
 import { comment, status, submit } from "./api";
 import { listComments } from "./comments";
-import { countIssues, findIssue, setStatus } from "./issues";
+import { IssuesHooks, configure } from "./configure";
+import { countIssues, findIssue, listEvents, setStatus } from "./issues";
 import { trackingQuery } from "./key";
-import { Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
+import { CommunityIssuesAction, Issue, IssueSource, IssueStatus, IssueVisibility } from "./models";
 import { ADA, STAFF, issue, request, response, setUp } from "./test-data";
 
 test("JSON routes", () => {
@@ -157,5 +158,100 @@ test("JSON routes", () => {
     assert(throws(() => comment(request(params, {}, { body: "No one." }), response())) instanceof ValidationError);
     assert(throws(() => comment(request({ number: "999999" }, {}, { body: "x", email: "a@example.com" }), response())) instanceof NotFoundError);
     equal(listComments(filed.number, STAFF).length, 1);
+  });
+
+  // The hook of an app that opens its pages to everyone and names no
+  // caller of the JSON routes: it answers by the action alone, and allows
+  // reading, submitting and commenting.
+  const pagesOnly = (action: CommunityIssuesAction) => {
+    return action === CommunityIssuesAction.Read
+      || action === CommunityIssuesAction.Create
+      || action === CommunityIssuesAction.Comment;
+  };
+
+  test("POST /issues/:number/comments with no user is refused unless the hook allows SubmitForOthers, and the issue is unchanged", () => {
+    setUp(null);
+
+    const filed = issue("By email", { submitterUserId: null, submitterEmail: "lee@example.com" });
+    const params = { number: String(filed.number) };
+    const sent = { body: "Open it again.", name: "Lee Wong", email: "lee@example.com" };
+
+    setStatus(filed.number, IssueStatus.WaitingOnCustomer, STAFF);
+
+    const before = [findIssue(filed.number, STAFF), listComments(filed.number, STAFF), listEvents(filed.number, STAFF)];
+
+    const refusing: Record<string, IssuesHooks> = {
+      "a hook that allows the pages": { authorize: pagesOnly },
+      "a hook that returns nothing": { authorize: (() => undefined) as unknown as IssuesHooks["authorize"] },
+      "a hook that returns nothing for SubmitForOthers": {
+        authorize: ((action: CommunityIssuesAction) => (pagesOnly(action) ? true : undefined)) as unknown as IssuesHooks["authorize"],
+      },
+    };
+
+    for (const [name, hooks] of Object.entries(refusing)) {
+      setUp(null, hooks);
+
+      const err = throws(() => comment(request(params, {}, sent), response()));
+
+      assert(err instanceof ForbiddenError, `${name} refuses`);
+      equal(err.message, new ForbiddenError().message, `${name} refuses with the error and no words of its own`);
+      equal([findIssue(filed.number, STAFF), listComments(filed.number, STAFF), listEvents(filed.number, STAFF)], before, name);
+    }
+
+    configure({}, { currentUserId: () => null });
+
+    assert(throws(() => comment(request(params, {}, sent), response())) instanceof ForbiddenError, "no hook refuses");
+    equal([findIssue(filed.number, STAFF), listComments(filed.number, STAFF), listEvents(filed.number, STAFF)], before);
+
+    // A signed-in user comments as themselves, and the hook is not asked
+    // for SubmitForOthers.
+    setUp(ADA, { authorize: pagesOnly });
+
+    equal(comment(request(params, {}, { body: "From Ada." }), response()).number, filed.number);
+    equal(listComments(filed.number, STAFF).map((one) => [one.authorUserId, one.authorEmail]), [[ADA, null]]);
+    equal(findIssue(filed.number, STAFF).status, IssueStatus.WaitingOnCustomer);
+
+    // A hook that allows it: the route works as before.
+    setUp(null, { authorize: (action) => pagesOnly(action) || action === CommunityIssuesAction.SubmitForOthers });
+
+    equal(comment(request(params, {}, sent), response()).number, filed.number);
+    equal(listComments(filed.number, STAFF).map((one) => one.authorEmail), [null, "lee@example.com"]);
+    equal(findIssue(filed.number, STAFF).status, IssueStatus.Open);
+  });
+
+  test("POST /issues with no user is refused unless the hook allows SubmitForOthers, and no issue is filed", () => {
+    const sent = { title: "Order 1042 arrived damaged", name: "Lee Wong", email: "lee@example.com" };
+
+    const refusing: Record<string, IssuesHooks> = {
+      "a hook that allows the pages": { authorize: pagesOnly },
+      "a hook that returns nothing": { authorize: (() => undefined) as unknown as IssuesHooks["authorize"] },
+    };
+
+    for (const [name, hooks] of Object.entries(refusing)) {
+      setUp(null, hooks);
+
+      const err = throws(() => submit(request({}, {}, sent), response()));
+
+      assert(err instanceof ForbiddenError, `${name} refuses`);
+      equal(err.message, new ForbiddenError().message, `${name} refuses with the error and no words of its own`);
+      equal(countIssues({}, STAFF), { open: 0, closed: 0 }, name);
+    }
+
+    configure({}, { currentUserId: () => null });
+
+    assert(throws(() => submit(request({}, {}, sent), response())) instanceof ForbiddenError, "no hook refuses");
+    equal(countIssues({}, STAFF), { open: 0, closed: 0 });
+
+    setUp(ADA, { authorize: pagesOnly });
+
+    equal(findIssue(submit(request({}, {}, { title: "From my account" }), response()).number, STAFF).submitterUserId, ADA);
+
+    setUp(null, { authorize: (action) => pagesOnly(action) || action === CommunityIssuesAction.SubmitForOthers });
+
+    const res = response();
+    const answered = submit(request({}, {}, sent), res);
+
+    equal([res.statusCode, answered.created], [201, true]);
+    equal(findIssue(answered.number, STAFF).submitterEmail, "lee@example.com");
   });
 });

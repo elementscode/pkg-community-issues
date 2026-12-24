@@ -15,6 +15,15 @@ export enum CommunityIssuesAction {
 
   /** Act as staff: read private issues, change status, labels and assignee, remove issues and replies, manage labels. */
   Triage,
+
+  /**
+   * File an issue or a comment through the JSON routes with no signed-in
+   * user, under the name and the email address in the request's body. The
+   * package cannot check that the address is the caller's, so a hook allows
+   * this only for a caller it has identified from the request, such as
+   * another system that sends the app's token.
+   */
+  SubmitForOthers,
 }
 
 /**

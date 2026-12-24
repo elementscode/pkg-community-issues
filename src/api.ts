@@ -80,12 +80,20 @@ export interface SubmitReceipt extends SubmittedIssue {
  * `POST /issues`: submits an issue. It answers 201 with the number, the
  * status and the tracking key, or 200 with the first issue when the key
  * was used before. With a trackingUrl hook the answer also has the address
- * the hook returns.
+ * the hook returns. With no signed-in user the hook is also asked for
+ * SubmitForOthers, and the issue is filed only when it allows that.
  *
  * @server
  */
 export function submit(req: Request, res: Response): SubmitReceipt {
   const about = authorize(CommunityIssuesAction.Create, { source: IssueSource.Api, request: req });
+
+  // With no user, the issue is filed under the email address in the body,
+  // which nothing here can check. The hook says whether this caller may.
+  if (about.userId === null) {
+    authorize(CommunityIssuesAction.SubmitForOthers, { source: IssueSource.Api, request: req });
+  }
+
   const body = objectBody<SubmitBody>(req);
 
   const filed = fileIssue({
@@ -129,18 +137,24 @@ export function status(req: Request, res: Response): IssueStatusReport {
 }
 
 /**
- * `POST /issues/:number/comments`: adds a comment. It answers 201.
+ * `POST /issues/:number/comments`: adds a comment. It answers 201. With no
+ * signed-in user the hook is also asked for SubmitForOthers, and the
+ * comment is added only when it allows that.
  *
  * @server
  */
 export function comment(req: Request, res: Response): CommentReceipt {
   const number = Number(req.params?.number);
+  const stored = { ...aboutIssue(req.params?.number), source: IssueSource.Api, request: req };
+  const about = authorize(CommunityIssuesAction.Comment, stored);
 
-  const about = authorize(CommunityIssuesAction.Comment, {
-    ...aboutIssue(req.params?.number),
-    source: IssueSource.Api,
-    request: req,
-  });
+  // With no user, the comment's author is the email address in the body,
+  // which nothing here can check, and an author with the submitter's
+  // address opens an issue that waits on the customer. The hook says
+  // whether this caller may.
+  if (about.userId === null) {
+    authorize(CommunityIssuesAction.SubmitForOthers, stored);
+  }
 
   const body = objectBody<CommentBody>(req);
 
