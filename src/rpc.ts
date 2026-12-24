@@ -72,8 +72,18 @@ function ownOrTriage(number: number | string, userId: string | null, reopening: 
    `stored` is the stored issue, and for a comment the stored comment, that
    the action is on: aboutIssue reads it by the issue's number and
    aboutComment by the comment's id, so the hook is told what the rows hold
-   and nothing the browser sent. */
-function allow(action: CommunityIssuesAction, stored: Partial<IssuesRequest> = {}): { about: IssuesRequest; viewer: Viewer } {
+   and nothing the browser sent. Each function that uses it answers with
+   the issue page's view, so Read is asked first: a person the hook lets
+   change an issue and not read it is refused before anything is written. */
+function allow(
+  action: CommunityIssuesAction,
+  stored: Partial<IssuesRequest> = {},
+  readAsked: boolean = false,
+): { about: IssuesRequest; viewer: Viewer } {
+  if (!readAsked) {
+    authorize(CommunityIssuesAction.Read, stored);
+  }
+
   const about = authorize(action, stored);
 
   return { about, viewer: viewerOf(about) };
@@ -89,28 +99,29 @@ export function createIssue(form: IssueForm): SubmittedIssue {
   const about = authorize(CommunityIssuesAction.Create);
 
   return submitIssue({
-    title: form.title,
-    body: form.body,
-    visibility: form.visibility,
+    title: form?.title,
+    body: form?.body,
+    visibility: form?.visibility,
     source: IssueSource.Web,
     submitterUserId: about.userId,
-    submitterName: about.userId === null ? form.name : null,
-    submitterEmail: about.userId === null ? form.email : null,
+    submitterName: about.userId === null ? form?.name : null,
+    submitterEmail: about.userId === null ? form?.email : null,
   });
 }
 
 /* What the hook is told of a comment on an issue: the stored issue and,
-   when `key` is that issue's tracking key, the issue's id. With a key, Read
-   is authorized before the key is checked, as the issue page does. A key
-   that is not the issue's changes nothing. */
+   when `key` is that issue's tracking key, the issue's id. Read is
+   authorized first: postComment answers with the issue page's view, and a
+   key is checked only for a caller who may read. A key that is not the
+   issue's changes nothing. */
 function commentAbout(number: number, key: string): Partial<IssuesRequest> {
   const stored = aboutIssue(number);
+
+  authorize(CommunityIssuesAction.Read, stored);
 
   if (key === "") {
     return stored;
   }
-
-  authorize(CommunityIssuesAction.Read, stored);
 
   const keyIssueId = issueIdForKey(number, key);
 
@@ -188,7 +199,7 @@ export function changeStatus(number: number, status: IssueStatus, closeReason: C
   const first = authorize(CommunityIssuesAction.Read, stored);
   const simple = status === IssueStatus.Closed || status === IssueStatus.Open;
   const action = simple ? ownOrTriage(number, first.userId, status === IssueStatus.Open) : CommunityIssuesAction.Triage;
-  const { about, viewer } = allow(action, stored);
+  const { about, viewer } = allow(action, stored, true);
 
   setStatus(number, status, viewer, closeReason);
 
@@ -243,7 +254,7 @@ export function changeVisibility(number: number, visibility: IssueVisibility): I
 export function saveIssue(number: number, title: string, body: string): IssueView {
   const stored = aboutIssue(number);
   const first = authorize(CommunityIssuesAction.Read, stored);
-  const { about, viewer } = allow(ownOrTriage(number, first.userId), stored);
+  const { about, viewer } = allow(ownOrTriage(number, first.userId), stored, true);
 
   editIssue(number, { title, body }, viewer);
 

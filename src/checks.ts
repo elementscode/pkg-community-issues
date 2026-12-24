@@ -109,6 +109,9 @@ export function oneLine(text: unknown): string {
   return typeof text === "string" ? text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim() : "";
 }
 
+/** The most characters of a search that are searched for. */
+export const SEARCH_MAX = 200;
+
 /** The most characters the reason an issue or a comment was removed for has. */
 export const REASON_MAX = 500;
 

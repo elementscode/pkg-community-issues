@@ -14,7 +14,7 @@ import newIssueLoad from "./pages/new-issue";
 import { NewIssue } from "./pages/new-issue/template";
 import { Body } from "./templates/body";
 import { StatusSteps } from "./templates/status-steps";
-import { imagesAsLinks, statusSteps } from "./models";
+import { imagesAsLinks, issueNumbersIn, statusSteps } from "./models";
 import {
   ADA,
   ADA_VIEWER,
@@ -678,6 +678,18 @@ test("pages", () => {
     assert(page.includes("is-current is-warning"), "the current step has the color of its status");
     assert(page.includes("Waiting on customer"), "the step names the status");
     assert(page.includes("is-done"), "the step behind is done");
+  });
+
+  test("a search of 200,000 characters and a text that names 100,000 issues are read once", () => {
+    setUp();
+
+    const filed = issue("Export to CSV drops the last row");
+    const numbers = Array.from({ length: 100000 }, (_, index) => `#${index + 1}`).join(" ");
+
+    equal(issueNumbersIn(numbers).length, 100000);
+    equal(issueNumbersIn("#7 and #7 and __proto__ #constructor"), [7]);
+    equal(issuesLoad(request({}, { q: `export${" ".repeat(200000)}nothing-has-this-word` }), RESPONSE).rows.map((row) => row.number), [filed.number]);
+    equal(issuesLoad(request({}, { q: "(".repeat(200000) }), RESPONSE).rows, []);
   });
 
   test("the text of an issue loads no image: an image a person wrote is a link, and code is shown as written", () => {

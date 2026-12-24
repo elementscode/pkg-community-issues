@@ -670,15 +670,11 @@ export function imagesAsLinks(markdown: string): string {
 
 /** The issue numbers a text names, as "#12". Each number is listed once. */
 export function issueNumbersIn(text: string): number[] {
-  const found: number[] = [];
+  const found = new Set<number>();
 
   for (const match of text.matchAll(/(^|[^\w&#])#(\d{1,9})\b/g)) {
-    const number = Number(match[2]);
-
-    if (!found.includes(number)) {
-      found.push(number);
-    }
+    found.add(Number(match[2]));
   }
 
-  return found;
+  return [...found];
 }

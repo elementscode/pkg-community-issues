@@ -339,7 +339,9 @@ test("authorize", () => {
     told.length = 0;
     postComment(made.bens.number, "Hello.");
 
-    equal(told[0], [
+    // Read is asked first, because the answer is the issue page's view.
+    equal(told.slice(0, 2).map(([action]) => action), [CommunityIssuesAction.Read, CommunityIssuesAction.Comment]);
+    equal(told[1], [
       CommunityIssuesAction.Comment,
       { source: IssueSource.Web, probe: false, issueNumber: bens.number, issue: bens, userId: ADA },
     ]);
@@ -440,7 +442,10 @@ test("authorize", () => {
     told.length = 0;
     changeVisibility(bens.number, IssueVisibility.Private);
 
-    equal(told.map(([, about]) => about.issue), [bens]);
+    equal(told.map(([action, about]) => [action, about.issue]), [
+      [CommunityIssuesAction.Read, bens],
+      [CommunityIssuesAction.Triage, bens],
+    ]);
 
     // A number and an id nothing has: the hook is told of no issue and no
     // comment, whatever was sent.
@@ -455,7 +460,57 @@ test("authorize", () => {
       equal([about.issueNumber, about.issue, about.comment], [undefined, undefined, undefined]);
     }
 
-    equal(told.length, 4);
+    // Read and the action for each of the three rpc calls, and Read for
+    // the page.
+    equal(told.length, 7);
+  });
+
+  test("a hook that allows a change and not Read refuses the rpc function before it writes or answers with the issue", () => {
+    const made = (() => {
+      setUp(SAM);
+
+      return rows();
+    })();
+
+    setUp(SAM, { authorize: (action) => action !== CommunityIssuesAction.Read });
+
+    const before = counts();
+    const number = made.bens.number;
+
+    const calls: Record<string, () => unknown> = {
+      postComment: () => postComment(number, "Hello."),
+      saveComment: () => saveComment(made.bensComment.id, "Changed."),
+      removeCommentById: () => removeCommentById(made.bensComment.id, "Spam"),
+      restoreCommentById: () => restoreCommentById(made.removed.id),
+      changeStatus: () => changeStatus(number, IssueStatus.InProgress),
+      saveIssue: () => saveIssue(number, "Changed", "Changed."),
+      saveIssueLabels: () => saveIssueLabels(number, [made.bug.id]),
+      assignIssue: () => assignIssue(number, SAM),
+      changeVisibility: () => changeVisibility(number, IssueVisibility.Private),
+      removeIssueByNumber: () => removeIssueByNumber(number, "Spam"),
+      restoreIssueByNumber: () => restoreIssueByNumber(number),
+    };
+
+    for (const [name, call] of Object.entries(calls)) {
+      assert(throws(call) instanceof ForbiddenError, `${name} is refused`);
+      equal(counts(), before, `${name} wrote nothing`);
+    }
+  });
+
+  test("a person who is not staff is sent no assignee id and no removal reason of an issue", () => {
+    setUp(SAM);
+
+    const made = rows();
+
+    assignIssue(made.own.number, SAM);
+
+    equal(issueLoad(request({ number: String(made.own.number) }), RESPONSE).view.assigneeUserId, SAM);
+
+    setUp(ADA);
+
+    const view = issueLoad(request({ number: String(made.own.number) }), RESPONSE).view;
+
+    equal([view.assigneeUserId, view.assignee?.name, view.removedReason], ["", "Sam Reyes", ""]);
   });
 
   test("a hook that allows a customer their own issues and comments refuses another customer's through every rpc function and JSON route, and no row changes", () => {

@@ -1,5 +1,6 @@
 import { NotFoundError, Sql, ValidationError, db, sql } from "@elements/app";
 import {
+  SEARCH_MAX,
   checkedClientKey,
   checkedEmail,
   checkedId,
@@ -278,7 +279,8 @@ function filterSql(filter: IssueFilter, viewer: Viewer): Sql {
     filters.push(sql`i.submitterUserId = ${checkedId(filter.submitterUserId, "A submitter")}`);
   }
 
-  const text = typed(filter.text);
+  // The words searched for are the first SEARCH_MAX characters typed.
+  const text = typed(typeof filter.text === "string" ? filter.text.slice(0, SEARCH_MAX) : null);
 
   if (text !== null) {
     filters.push(sql`i.search @@ websearch_to_tsquery('english', ${text})`);
