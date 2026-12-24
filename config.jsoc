@@ -1,6 +1,7 @@
 {
   name: "@elements/community-issues",
   description: "A help desk and issue tracker for support tickets and bug reports: issues with a status, labels, an assignee and comments, private issues, a JSON API and two notifications.",
+  keywords: ["customer support", "customer service", "helpdesk", "feature requests", "feedback", "service desk"],
   version: "0.1.0",
 
   package: {
