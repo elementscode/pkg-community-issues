@@ -4,8 +4,9 @@ import { imagesAsLinks } from "../../models";
 
 /**
  * The text of an issue or a comment. It is Markdown, rendered when it is
- * shown and never stored as HTML. HTML a person typed shows as text, and a
- * link opens only an http or https address or a path of the app, so the
+ * shown and never stored as HTML. A short list of plain HTML tags a person
+ * typed is drawn and any other tag shows as text, and a link opens only an
+ * http or https address or a path of the app, so the
  * text cannot run a script, and no link starts an email with an address,
  * a copy or a subject its writer chose. The page loads no image from the text:
  * an image a person wrote is drawn as a link with the image's words, and
