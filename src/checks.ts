@@ -109,6 +109,24 @@ export function oneLine(text: unknown): string {
   return typeof text === "string" ? text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim() : "";
 }
 
+/** The most characters the reason an issue or a comment was removed for has. */
+export const REASON_MAX = 500;
+
+/** The reason a person typed, or null for none, or a ValidationError for more than REASON_MAX characters. */
+export function checkedReason(text: unknown): string | null {
+  if (typeof text === "string" && text.length > REASON_MAX * 4) {
+    throw new ValidationError(`A reason is ${REASON_MAX} characters at most.`);
+  }
+
+  const reason = typed(text);
+
+  if (reason !== null && reason.length > REASON_MAX) {
+    throw new ValidationError(`A reason is ${REASON_MAX} characters at most.`);
+  }
+
+  return reason;
+}
+
 /** The most characters the key a submitting program chose has. */
 export const CLIENT_KEY_MAX = 200;
 

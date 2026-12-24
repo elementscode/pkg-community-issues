@@ -1,5 +1,5 @@
 import { ForbiddenError, NotFoundError, ValidationError, db, sql } from "@elements/app";
-import { checkedEmail, checkedName, checkedViewer, isId, typed } from "./checks";
+import { checkedEmail, checkedName, checkedReason, checkedViewer, isId } from "./checks";
 import { CommentAbout, IssuesRequest, aboutOf, reportCommented, reportsComments } from "./configure";
 import { findIssue, issueColumns, readableBy, setStatus, touchActivity } from "./issues";
 import { Comment, CommentBy, ISSUE_SOURCES, Issue, IssueSource, IssueStatus, Viewer } from "./models";
@@ -233,6 +233,7 @@ export function editComment(commentId: string, body: string, viewer: Viewer): Co
  */
 export function removeComment(commentId: string, reason: string | null, viewer: Viewer): Comment {
   const who = checkedViewer(viewer);
+  const why = checkedReason(reason);
 
   return db.tx(() => {
     const { comment } = readComment(commentId, who);
@@ -241,12 +242,18 @@ export function removeComment(commentId: string, reason: string | null, viewer: 
       throw new ForbiddenError("Only its author and staff can remove a comment.");
     }
 
+    // A removed comment keeps who removed it and why. Only staff write
+    // those again, so an author does not replace the reason staff gave.
+    if (comment.removedAt !== null && !who.staff) {
+      return comment;
+    }
+
     return db.query<Comment>`
       update communityIssues.comments as c
       set
         removedAt = coalesce(c.removedAt, now()),
         removedByUserId = ${who.userId},
-        removedReason = ${typed(reason)}
+        removedReason = ${why}
       where c.id = ${comment.id}
       returning ${commentColumns()}
     `.firstOrThrow();

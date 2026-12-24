@@ -159,7 +159,7 @@ without `search`.
 | `removeIssue(number, reason, viewer): Issue`, `restoreIssue(number, viewer): Issue` | Removes the issue, and puts it back. | the caller authorizes |
 | `listComments(number, viewer): Comment[]` | The comments, the oldest first. A removed comment has an empty `body`. | the caller authorizes |
 | `editComment(commentId, body, viewer): Comment` | Changes a comment. Only its author and staff can. | the caller authorizes |
-| `removeComment(commentId, reason, viewer): Comment`, `restoreComment(commentId, viewer): Comment` | Removes a comment, which its author and staff can, and puts it back, which staff can. | the caller authorizes |
+| `removeComment(commentId, reason, viewer): Comment`, `restoreComment(commentId, viewer): Comment` | Removes a comment, which its author and staff can, and puts it back, which staff can. The maximum of `reason` is 500 characters, and only staff change the reason of a removed comment. | the caller authorizes |
 | `listEvents(number, viewer): IssueEvent[]` | The events, the oldest first. | the caller authorizes |
 | `listLabels(): LabelWithCount[]` | Every label with its count of issues. | the caller authorizes |
 | `saveLabel(input: NewLabel): Label`, `deleteLabel(labelId): void` | Adds a label from `{ name, color?, description?, id? }` or, with an `id`, changes it. Deletes a label from every issue. | the caller authorizes |

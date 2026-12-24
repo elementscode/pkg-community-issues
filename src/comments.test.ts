@@ -182,4 +182,22 @@ test("comments", () => {
 
     equal([removed.removedByUserId, removed.removedReason, removed.body], [BEN, null, ""]);
   });
+
+  test("the author of a comment staff removed does not replace who removed it or why", () => {
+    setUp();
+
+    const filed = issue();
+    const added = commentOn(filed.number, "Buy my thing.", BEN_VIEWER);
+    const removed = removeComment(added.id, "Spam", STAFF);
+    const again = removeComment(added.id, "I removed it myself", BEN_VIEWER);
+    const [stored] = listComments(filed.number, STAFF);
+
+    equal([again.removedByUserId, again.removedReason], [SAM, "Spam"]);
+    equal([stored.removedAt, stored.removedByUserId, stored.removedReason, stored.updatedAt], [removed.removedAt, SAM, "Spam", removed.updatedAt]);
+
+    // Staff write the reason again, and a reason has a maximum.
+    equal(removeComment(added.id, "Advertising", STAFF).removedReason, "Advertising");
+    assert(throws(() => removeComment(added.id, "x".repeat(501), STAFF)) instanceof ValidationError);
+    equal(listComments(filed.number, STAFF)[0].removedReason, "Advertising");
+  });
 });

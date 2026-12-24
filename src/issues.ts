@@ -5,6 +5,7 @@ import {
   checkedId,
   checkedName,
   checkedNumber,
+  checkedReason,
   checkedTitle,
   checkedViewer,
   isId,
@@ -852,7 +853,7 @@ export function removeIssue(number: number | string, reason: string | null, view
       set
         removedAt = now(),
         removedByUserId = ${who.userId},
-        removedReason = ${typed(reason)}
+        removedReason = ${checkedReason(reason)}
       where id = ${stored.id}
     `;
 
