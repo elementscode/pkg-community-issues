@@ -12,12 +12,19 @@
     min-width: 7rem;
   }
 
-  .community-issues-label-table {
+  .community-issues-label-list {
     margin-top: var(--space-6);
   }
 
+  /* How many issues carry a label, written quietly before the row's
+     buttons. It keeps room for a count of four digits, so the buttons of
+     every row start at one edge. */
   .community-issues-label-uses {
+    min-width: 6rem;
     color: var(--ink-dim);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
     white-space: nowrap;
   }
 
@@ -28,11 +35,5 @@
     margin: 0;
     color: var(--danger-ink);
     font-size: var(--text-sm);
-  }
-
-  .community-issues-label-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-1);
   }
 }
