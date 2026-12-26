@@ -1,3 +1,5 @@
+![The issues page: open issues with their number, labels, author and comment count, with filters by label, assignee and submitter.](.github/community-issues.png)
+
 # @elements/community-issues
 
 A help desk and issue tracker for an app: support tickets, bug reports and
@@ -7,7 +9,13 @@ change. The package has five pages, three JSON routes and the bodies of two
 emails. The app's hooks say who is signed in and who is staff, so the
 tracker uses the app's own users.
 
-Its page: https://elements.dev/packages/@elements/community-issues
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/community-issues
+```
+
+Or tell your agent to add `@elements/community-issues` to your app.
 
 ## Integration
 
